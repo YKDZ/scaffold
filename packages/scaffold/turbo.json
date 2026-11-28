@@ -48,6 +48,12 @@
       "outputs": [],
       "tags": ["quality:light"]
     },
+    "test:dist": {
+      "dependsOn": ["build"],
+      "outputs": [],
+      "cache": false,
+      "tags": ["quality:heavy"]
+    },
     "typecheck": {
       "dependsOn": ["^typecheck"],
       "inputs": [],
