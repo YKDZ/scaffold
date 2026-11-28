@@ -31,6 +31,11 @@ type CompositeScenarioRule = {
   readonly args: readonly string[];
 };
 
+type ExtraContainerCopy = {
+  readonly hostSourcePath: string;
+  readonly containerTargetPath: string;
+};
+
 const compositeScenarioRules: readonly CompositeScenarioRule[] = [
   {
     id: "vue-hono-fullstack",
@@ -248,17 +253,74 @@ async function runWithTransientRetry(
   }
 }
 
+function containerWorkspaceFolderFor(projectDir: string): string {
+  return `/workspaces/${path.basename(projectDir)}`;
+}
+
+// Stage pre-release `file:../...` tarballs from the outer workspace at the matching relative location inside the container.
+function collectExternalWorkspaceFileCopies(
+  workspaceRoot: string,
+  containerWorkspaceFolder: string,
+): ExtraContainerCopy[] {
+  const workspaceYamlPath = path.join(workspaceRoot, "pnpm-workspace.yaml");
+  if (!existsSync(workspaceYamlPath)) {
+    return [];
+  }
+
+  const content = readFileSync(workspaceYamlPath, "utf8");
+  const copies: ExtraContainerCopy[] = [];
+  const seen = new Set<string>();
+
+  for (const match of content.matchAll(/file:(\.\.\/[^\s"'#]+)/gu)) {
+    const rawRelPath = match[1];
+    if (rawRelPath === undefined) {
+      continue;
+    }
+    const normalizedRelPath = path.posix.normalize(
+      rawRelPath.replaceAll("\\", "/"),
+    );
+    if (!normalizedRelPath.startsWith("../") || seen.has(normalizedRelPath)) {
+      continue;
+    }
+    seen.add(normalizedRelPath);
+
+    const hostSourcePath = path.resolve(workspaceRoot, normalizedRelPath);
+    if (!existsSync(hostSourcePath)) {
+      continue;
+    }
+
+    const containerTargetPath = path.posix.resolve(
+      containerWorkspaceFolder,
+      normalizedRelPath,
+    );
+    if (
+      path.posix.relative(containerWorkspaceFolder, containerTargetPath) !==
+      normalizedRelPath
+    ) {
+      throw new Error(
+        `External file dependency "${rawRelPath}" escapes container root from ${containerWorkspaceFolder}`,
+      );
+    }
+
+    copies.push({ hostSourcePath, containerTargetPath });
+  }
+
+  return copies;
+}
+
 async function runInsideDevcontainer(options: {
   readonly scenarioId: string;
   readonly projectDir: string;
   readonly devcontainerBin: string;
   readonly commands: readonly (readonly [string, ...string[]])[];
+  readonly extraContainerCopies?: readonly ExtraContainerCopy[];
   readonly diagnosticsDir?: string;
 }): Promise<void> {
   const uniqueId = `scaffold-verify-${options.scenarioId}-${randomUUID().slice(0, 8)}`;
   const idLabel = `com.ykdz.scaffold.verify=${uniqueId}`;
-  const workspaceName = path.basename(options.projectDir);
-  const containerWorkspaceFolder = `/workspaces/${workspaceName}`;
+  const containerWorkspaceFolder = containerWorkspaceFolderFor(
+    options.projectDir,
+  );
   const workspaceVolume = `${uniqueId}-workspace`;
   const ownedVolumes = new Set<string>([workspaceVolume]);
 
@@ -357,6 +419,48 @@ async function runInsideDevcontainer(options: {
       ],
       { cwd: options.projectDir },
     );
+
+    for (const copy of options.extraContainerCopies ?? []) {
+      const parentDir = path.posix.dirname(copy.containerTargetPath);
+      await runStreaming(
+        "docker",
+        [
+          "exec",
+          "-u",
+          "0",
+          containerId,
+          "sh",
+          "-c",
+          'umask 022 && mkdir -p "$1"',
+          "_",
+          parentDir,
+        ],
+        { cwd: options.projectDir },
+      );
+      await runStreaming(
+        "docker",
+        [
+          "cp",
+          copy.hostSourcePath,
+          `${containerId}:${copy.containerTargetPath}`,
+        ],
+        { cwd: options.projectDir },
+      );
+      await runStreaming(
+        "docker",
+        [
+          "exec",
+          "-u",
+          "0",
+          containerId,
+          "chmod",
+          "-R",
+          "a+rX",
+          copy.containerTargetPath,
+        ],
+        { cwd: options.projectDir },
+      );
+    }
 
     await runStreaming(
       options.devcontainerBin,
@@ -703,10 +807,15 @@ async function runRepoSmokeScenario(options: {
     console.log(
       "==> [repo-devcontainer] Starting devcontainer & running pnpm check",
     );
+    const extraContainerCopies = collectExternalWorkspaceFileCopies(
+      options.workspaceRoot,
+      containerWorkspaceFolderFor(snapshotDir),
+    );
     await runInsideDevcontainer({
       scenarioId: repoSmokeScenario.id,
       projectDir: snapshotDir,
       devcontainerBin: options.devcontainerBin,
+      extraContainerCopies,
       commands: [
         ["pnpm", "install", "--frozen-lockfile"],
         ["pnpm", "run", "check"],

@@ -12,12 +12,14 @@ WORKDIR /repo
 COPY package.json ./
 
 FROM base AS pruner
-COPY pnpm-lock.yaml pnpm-workspace.yaml ./
-RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store pnpm fetch
-# Frozen install validates all importers; the full context also preserves declarations from added packages.
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+# Pin the standalone Turborepo version so pruning runs without installing the unpruned workspace or hitting unauthenticated GitHub API rate limits.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ca-certificates curl \
+  && rm -rf /var/lib/apt/lists/* \
+  && curl -fsSL https://turborepo.dev/install | sh -s -- --version 2.11.13 --install-dir /usr/local/bin --no-modify-path
 COPY . .
-RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store pnpm install --offline --frozen-lockfile
-RUN pnpm exec turbo prune "$APPLICATION_PACKAGE_NAME" "$MIGRATION_PACKAGE_NAME" --docker
+RUN turbo prune "$APPLICATION_PACKAGE_NAME" "$MIGRATION_PACKAGE_NAME" --docker
 
 FROM base AS build
 ARG ENTRYPOINT_SCRIPT_PATH="scripts/container-entrypoint.sh"
