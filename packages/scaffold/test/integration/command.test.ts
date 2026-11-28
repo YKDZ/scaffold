@@ -18,9 +18,8 @@ import {
   createWorkspaceSourceContext,
   type PackageRole,
   type PresetDefinition,
-  type TemplateCatalog,
 } from "@boringparts/template";
-import { createScaffoldCatalog } from "@ykdz/presets";
+import { builtInPresets, createScaffoldCatalog } from "@ykdz/presets";
 import { parse as parseYaml } from "yaml";
 
 import { cliCommandIdentity } from "../../src/cli-command-identity.ts";
@@ -64,7 +63,6 @@ function testOverrideRuntime(
   args: readonly string[],
   options: {
     readonly cwd?: string;
-    readonly catalog?: TemplateCatalog;
     readonly presets?: readonly PresetDefinition[];
   } = {},
 ) {
@@ -74,7 +72,6 @@ function testOverrideRuntime(
     argv: ["node", identity.commandName, ...args],
     identity,
     cwd: options.cwd ?? process.cwd(),
-    ...(options.catalog === undefined ? {} : { catalog: options.catalog }),
     ...(options.presets === undefined ? {} : { presets: options.presets }),
     write: ({ destination, chunk }) => {
       if (destination === "stdout") stdout += chunk;
@@ -197,29 +194,26 @@ void describe("scaffold CLI contract", () => {
     assert.equal(payload.variant, "listed");
     assert.deepStrictEqual(
       payload.data.presets.map((preset) => preset.name),
-      [
-        "ts-lib",
-        "node-lib",
-        "ts-cli",
-        "rust-bin",
-        "vue-app",
-        "vue-hono-app",
-        "vike-app",
-      ],
+      builtInPresets.map((preset) => preset.alias),
     );
 
-    const vike = payload.data.presets.find((p) => p.name === "vike-app");
-    assert.deepStrictEqual(vike?.roles, [
-      "runtime-service",
-      "node-library",
-      "native-package",
-    ]);
+    for (const expectedPreset of builtInPresets) {
+      const actualPreset = payload.data.presets.find(
+        (preset) => preset.name === expectedPreset.alias,
+      );
+      assert.ok(actualPreset);
+      assert.deepStrictEqual(actualPreset.roles, [
+        ...new Set(
+          expectedPreset.nodes.map((node) => node.referencePackage.role),
+        ),
+      ]);
+    }
 
     const human = testRuntime(["presets", "--output", "text"]);
     assert.equal(await runCli(human.runtime), 0);
     assert.equal(human.stderr(), "");
     assert.ok(human.stdout().includes("Built-in presets"));
-    assert.ok(human.stdout().includes("ts-lib"));
+    assert.ok(human.stdout().includes(builtInPresets[0]!.alias));
   });
 
   void it("initializes multi-package workspace with --preset, --link, --scope, --dry-run, and text output", async () => {
@@ -308,6 +302,156 @@ void describe("scaffold CLI contract", () => {
         false,
       );
       assert.equal(workspaceYaml.minimumReleaseAgeExclude, undefined);
+    });
+  });
+
+  void it("materializes cross-stack and cross-role --link dependencies and prunes pnpm-workspace.yaml", async () => {
+    await withTempDir(async (workspaceDir) => {
+      if (builtInPresets.some((preset) => preset.alias === "vue-hono-app")) {
+        const fullstackDir = path.join(workspaceDir, "fullstack-linked");
+        const fullstackRun = testRuntime([
+          "init",
+          fullstackDir,
+          "--preset",
+          "vue-hono-app",
+          "--preset",
+          "ts-lib:shared",
+          "--preset",
+          "node-lib:server-kit",
+          "--link",
+          "apps/web:packages/shared",
+          "--link",
+          "apps/api:packages/shared",
+          "--link",
+          "apps/api:packages/server-kit",
+        ]);
+        assert.equal(await runCli(fullstackRun.runtime), 0);
+        assert.equal(fullstackRun.stderr(), "");
+        const fullstackPayload = JSON.parse(fullstackRun.stdout()) as {
+          readonly variant: string;
+          readonly data: {
+            readonly dryRun: boolean;
+            readonly links: readonly {
+              readonly consumer: string;
+              readonly provider: string;
+            }[];
+          };
+        };
+        assert.equal(fullstackPayload.variant, "initialized");
+        assert.equal(fullstackPayload.data.dryRun, false);
+        assert.deepStrictEqual(fullstackPayload.data.links, [
+          { consumer: "apps/web", provider: "packages/shared" },
+          { consumer: "apps/api", provider: "packages/shared" },
+          { consumer: "apps/api", provider: "packages/server-kit" },
+        ]);
+
+        const webPkg = JSON.parse(
+          readFileSync(
+            path.join(fullstackDir, "apps/web/package.json"),
+            "utf8",
+          ),
+        ) as { readonly dependencies: Record<string, string> };
+        assert.equal(
+          webPkg.dependencies["@fullstack-linked/shared"],
+          "workspace:*",
+        );
+
+        const apiPkg = JSON.parse(
+          readFileSync(
+            path.join(fullstackDir, "apps/api/package.json"),
+            "utf8",
+          ),
+        ) as { readonly dependencies: Record<string, string> };
+        assert.equal(
+          apiPkg.dependencies["@fullstack-linked/shared"],
+          "workspace:*",
+        );
+        assert.equal(
+          apiPkg.dependencies["@fullstack-linked/server-kit"],
+          "workspace:*",
+        );
+
+        const fullstackWorkspace = parseYaml(
+          readFileSync(path.join(fullstackDir, "pnpm-workspace.yaml"), "utf8"),
+        ) as {
+          readonly packages: readonly string[];
+          readonly catalog?: Record<string, string>;
+        };
+        assert.deepStrictEqual(fullstackWorkspace.packages, [
+          "apps/*",
+          "packages/*",
+        ]);
+        assert.equal("hono" in (fullstackWorkspace.catalog ?? {}), true);
+        assert.equal("vue" in (fullstackWorkspace.catalog ?? {}), true);
+        assert.equal(
+          "drizzle-orm" in (fullstackWorkspace.catalog ?? {}),
+          false,
+        );
+        assert.equal(
+          "@boringparts/template" in (fullstackWorkspace.catalog ?? {}),
+          false,
+        );
+      }
+
+      const cliStackDir = path.join(workspaceDir, "cli-linked");
+      const cliStackRun = testRuntime([
+        "init",
+        cliStackDir,
+        "--preset",
+        "ts-cli",
+        "--preset",
+        "node-lib",
+        "--preset",
+        "ts-lib",
+        "--link",
+        "packages/cli:packages/node-lib",
+        "--link",
+        "packages/cli:packages/lib",
+        "--link",
+        "packages/node-lib:packages/lib",
+      ]);
+      assert.equal(await runCli(cliStackRun.runtime), 0);
+      assert.equal(cliStackRun.stderr(), "");
+      const cliStackPayload = JSON.parse(cliStackRun.stdout()) as {
+        readonly variant: string;
+        readonly data: { readonly dryRun: boolean };
+      };
+      assert.equal(cliStackPayload.variant, "initialized");
+      assert.equal(cliStackPayload.data.dryRun, false);
+
+      const cliPkg = JSON.parse(
+        readFileSync(
+          path.join(cliStackDir, "packages/cli/package.json"),
+          "utf8",
+        ),
+      ) as { readonly dependencies: Record<string, string> };
+      assert.equal(cliPkg.dependencies["@cli-linked/node-lib"], "workspace:*");
+      assert.equal(cliPkg.dependencies["@cli-linked/lib"], "workspace:*");
+
+      const nodeLibPkg = JSON.parse(
+        readFileSync(
+          path.join(cliStackDir, "packages/node-lib/package.json"),
+          "utf8",
+        ),
+      ) as { readonly dependencies: Record<string, string> };
+      assert.equal(nodeLibPkg.dependencies["@cli-linked/lib"], "workspace:*");
+
+      const cliWorkspace = parseYaml(
+        readFileSync(path.join(cliStackDir, "pnpm-workspace.yaml"), "utf8"),
+      ) as {
+        readonly packages: readonly string[];
+        readonly catalog?: Record<string, string>;
+        readonly minimumReleaseAgeExclude?: readonly string[];
+      };
+      assert.deepStrictEqual(cliWorkspace.packages, ["packages/*"]);
+      assert.equal(
+        "@boringparts/cli-contract" in (cliWorkspace.catalog ?? {}),
+        true,
+      );
+      assert.equal("hono" in (cliWorkspace.catalog ?? {}), false);
+      assert.deepStrictEqual(cliWorkspace.minimumReleaseAgeExclude, [
+        "@boringparts/cli-contract",
+      ]);
     });
   });
 
@@ -556,13 +700,25 @@ void describe("scaffold CLI contract", () => {
         readonly presets: readonly { readonly name: string }[];
       };
     };
-    assert.equal(presetsPayload.data.presets.length, 7);
+    assert.equal(presetsPayload.data.presets.length, builtInPresets.length);
+
+    const [largestPreset] = [...builtInPresets].toSorted(
+      (left, right) => right.nodes.length - left.nodes.length,
+    );
+    assert.ok(largestPreset !== undefined);
 
     await withTempDir(async (workspaceDir) => {
       const targetDir = path.join(workspaceDir, "dist-smoke");
       const initStdout = execFileSync(
         process.execPath,
-        [cliEntry, "init", targetDir, "--preset", "vike-app", "--dry-run"],
+        [
+          cliEntry,
+          "init",
+          targetDir,
+          "--preset",
+          largestPreset.alias,
+          "--dry-run",
+        ],
         { encoding: "utf8" },
       );
       const initPayload = JSON.parse(initStdout) as {
@@ -574,7 +730,10 @@ void describe("scaffold CLI contract", () => {
       };
       assert.equal(initPayload.variant, "planned");
       assert.equal(initPayload.data.dryRun, true);
-      assert.equal(initPayload.data.packages.length, 4);
+      assert.equal(
+        initPayload.data.packages.length,
+        largestPreset.nodes.length,
+      );
       assert.equal(existsSync(targetDir), false);
     });
   });

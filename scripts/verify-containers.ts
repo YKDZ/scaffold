@@ -167,9 +167,7 @@ function parseCliArgs(argv: readonly string[]): ParsedCliArgs {
   let listScenarios = false;
   let listPresetJson = false;
   const selectedIds: string[] = [];
-  let diagnosticsDir =
-    process.env.SCAFFOLD_CONTAINER_DIAGNOSTICS_DIR ??
-    process.env.TEMPLATE_CONTAINER_DIAGNOSTICS_DIR;
+  let diagnosticsDir = process.env.SCAFFOLD_CONTAINER_DIAGNOSTICS_DIR;
 
   for (let index = 0; index < args.length; index++) {
     const arg = args[index]!;

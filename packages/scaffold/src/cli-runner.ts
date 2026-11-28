@@ -36,7 +36,6 @@ export type InternalCliRuntime = {
   readonly write: WriteCliOutput;
   readonly identity: CliCommandIdentity;
   readonly cwd: string;
-  readonly catalog?: TemplateCatalog;
   readonly presets?: readonly PresetDefinition[];
 };
 
@@ -152,7 +151,7 @@ function resolveDefaultCatalog(): TemplateCatalog {
 function resolveRuntimeDependencies(
   runtime: InternalCliRuntime,
 ): ResolvedRuntime {
-  const baseCatalog = runtime.catalog ?? resolveDefaultCatalog();
+  const baseCatalog = resolveDefaultCatalog();
   return {
     cwd: runtime.cwd,
     catalog:
