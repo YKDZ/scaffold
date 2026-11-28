@@ -1,24 +1,36 @@
 nodeLinker: isolated
+
 preferSymlinkedExecutables: true
+
 shellEmulator: true
+
 autoInstallPeers: false
+
 injectWorkspacePackages: false
+
 dedupeInjectedDeps: false
+
 syncInjectedDepsAfterScripts:
   - build
+
 minimumReleaseAge: 1440
+
 minimumReleaseAgeStrict: true
+
 allowBuilds:
   esbuild: true
+
 overrides:
   pinia>typescript: "-"
   vue>typescript: "-"
+
 minimumReleaseAgeExclude:
-  - "@boringparts/cli-contract"
-  - "@boringparts/template"
+  - "@boringparts/*"
+
 packages:
   - packages/*
   - references/*
+
 catalog:
   "@boringparts/cli-contract": 0.7.0
   "@boringparts/template": "file:../../.scratch/packed/boringparts-template-0.4.0.tgz"
@@ -59,6 +71,7 @@ catalog:
   vue-tsc: ^3.3.14
   yaml: ^2.9.0
   zod: ^4.6.7
+
 catalogs:
   node-24:
     "@types/node": ~24.0.0

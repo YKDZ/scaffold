@@ -85,9 +85,7 @@ void describe("@ykdz/presets catalog and policy isolation", () => {
         `Policy catalog "${dep}" must not leak file: spec "${spec}"`,
       );
     }
-    assert.deepStrictEqual(policy.minimumReleaseAgeExclude, [
-      "@boringparts/cli-contract",
-    ]);
+    assert.deepStrictEqual(policy.minimumReleaseAgeExclude, ["@boringparts/*"]);
 
     const bound = bindTemplateCatalog(
       createScaffoldCatalog({

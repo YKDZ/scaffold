@@ -436,9 +436,16 @@ void describe("scaffold CLI contract", () => {
       ) as { readonly dependencies: Record<string, string> };
       assert.equal(nodeLibPkg.dependencies["@cli-linked/lib"], "workspace:*");
 
-      const cliWorkspace = parseYaml(
-        readFileSync(path.join(cliStackDir, "pnpm-workspace.yaml"), "utf8"),
-      ) as {
+      const rawCliWorkspace = readFileSync(
+        path.join(cliStackDir, "pnpm-workspace.yaml"),
+        "utf8",
+      );
+      assert.ok(
+        rawCliWorkspace.includes(
+          "nodeLinker: isolated\n\npreferSymlinkedExecutables: true",
+        ),
+      );
+      const cliWorkspace = parseYaml(rawCliWorkspace) as {
         readonly packages: readonly string[];
         readonly catalog?: Record<string, string>;
         readonly minimumReleaseAgeExclude?: readonly string[];
@@ -450,7 +457,7 @@ void describe("scaffold CLI contract", () => {
       );
       assert.equal("hono" in (cliWorkspace.catalog ?? {}), false);
       assert.deepStrictEqual(cliWorkspace.minimumReleaseAgeExclude, [
-        "@boringparts/cli-contract",
+        "@boringparts/*",
       ]);
     });
   });
@@ -685,7 +692,7 @@ void describe("scaffold CLI contract", () => {
     };
     assert.equal("@boringparts/template" in packagedPolicy.catalog, false);
     assert.deepStrictEqual(packagedPolicy.minimumReleaseAgeExclude, [
-      "@boringparts/cli-contract",
+      "@boringparts/*",
     ]);
 
     const presetsStdout = execFileSync(

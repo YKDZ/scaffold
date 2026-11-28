@@ -114,7 +114,7 @@ void describe("ts-lib, node-lib, and ts-cli presets", () => {
     assert.equal(workspaceYaml.minimumReleaseAgeExclude, undefined);
   });
 
-  void it("synthesizes ts-cli with custom bin name, catalog:node-24, and @boringparts/cli-contract exclusion", () => {
+  void it("synthesizes ts-cli with custom bin name, catalog:node-24, and @boringparts/* exclusion", () => {
     const bound = bindTemplateCatalog(
       createScaffoldCatalog({
         source: createWorkspaceSourceContext(repoRoot),
@@ -142,9 +142,16 @@ void describe("ts-lib, node-lib, and ts-cli presets", () => {
     assert.equal(pkg.dependencies["@boringparts/cli-contract"], "catalog:");
     assert.equal(pkg.devDependencies["@types/node"], "catalog:node-24");
 
-    const workspaceYaml = parseYaml(
-      projectionText(projection.entries, "pnpm-workspace.yaml"),
-    ) as {
+    const rawWorkspaceYaml = projectionText(
+      projection.entries,
+      "pnpm-workspace.yaml",
+    );
+    assert.ok(
+      rawWorkspaceYaml.includes(
+        "nodeLinker: isolated\n\npreferSymlinkedExecutables: true",
+      ),
+    );
+    const workspaceYaml = parseYaml(rawWorkspaceYaml) as {
       readonly catalog: Record<string, string>;
       readonly catalogs?: unknown;
       readonly minimumReleaseAgeExclude?: readonly string[];
@@ -155,7 +162,7 @@ void describe("ts-lib, node-lib, and ts-cli presets", () => {
       "node-24": { "@types/node": "~24.0.0" },
     });
     assert.deepStrictEqual(workspaceYaml.minimumReleaseAgeExclude, [
-      "@boringparts/cli-contract",
+      "@boringparts/*",
     ]);
   });
 
