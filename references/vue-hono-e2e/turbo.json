@@ -37,8 +37,8 @@
     "test:e2e": {
       "cache": false,
       "dependsOn": [
-        "@boringparts/reference-hono-api#build",
-        "@boringparts/reference-vue-hono-web#build",
+        "@ykdz/reference-hono-api#build",
+        "@ykdz/reference-vue-hono-web#build",
         "browser:prepare"
       ],
       "outputs": [],

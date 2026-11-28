@@ -1,5 +1,5 @@
 {
-  "name": "@boringparts/reference-node-lib",
+  "name": "@ykdz/reference-node-lib",
   "version": "0.0.0",
   "private": true,
   "files": [
@@ -11,8 +11,7 @@
       "source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
-    },
-    "./reference": "./package.json"
+    }
   },
   "scripts": {
     "format:check": "oxfmt --list-different .",
@@ -28,8 +27,8 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@boringparts/reference-tooling-config": "workspace:*",
     "@types/node": "catalog:node-24",
+    "@ykdz/reference-tooling-config": "workspace:*",
     "oxfmt": "catalog:",
     "oxlint": "catalog:",
     "tsrs": "catalog:",

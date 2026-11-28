@@ -69,7 +69,7 @@ const deploymentPackageRelativePath = path
   .split(path.sep)
   .join("/");
 const dockerfilePath = `${deploymentPackageRelativePath}/Dockerfile`;
-const applicationPackageName = "@boringparts/reference-vike-web";
+const applicationPackageName = "@ykdz/reference-vike-web";
 const entrypointScriptPath = `${deploymentPackageRelativePath}/scripts/container-entrypoint.sh`;
 const buildArguments = Object.entries({
   APPLICATION_PACKAGE_NAME: applicationPackageName,
@@ -77,8 +77,8 @@ const buildArguments = Object.entries({
     repositoryRoot,
     applicationPackageName,
   ),
-  DATABASE_PACKAGE_NAME: "@boringparts/reference-vike-db",
-  MIGRATION_PACKAGE_NAME: "@boringparts/reference-vike-migrations",
+  DATABASE_PACKAGE_NAME: "@ykdz/reference-vike-db",
+  MIGRATION_PACKAGE_NAME: "@ykdz/reference-vike-migrations",
   ENTRYPOINT_SCRIPT_PATH: entrypointScriptPath,
 }).flatMap(([name, value]) => ["--build-arg", `${name}=${value}`]);
 const uniqueId = `${process.pid}-${Date.now()}`;

@@ -1,5 +1,5 @@
 {
-  "name": "@boringparts/reference-vue-app",
+  "name": "@ykdz/reference-vue-app",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -13,8 +13,7 @@
     ".": {
       "types": "./src/main.ts",
       "default": "./src/main.ts"
-    },
-    "./reference": "./package.json"
+    }
   },
   "scripts": {
     "format:check": "oxfmt --list-different .",
@@ -36,7 +35,6 @@
     "vue": "catalog:"
   },
   "devDependencies": {
-    "@boringparts/reference-tooling-config": "workspace:*",
     "@playwright/test": "catalog:",
     "@tailwindcss/vite": "catalog:",
     "@types/node": "catalog:",
@@ -44,6 +42,7 @@
     "@vitejs/plugin-vue": "catalog:",
     "@vitest/browser-playwright": "catalog:",
     "@vue/tsconfig": "catalog:",
+    "@ykdz/reference-tooling-config": "workspace:*",
     "oxfmt": "catalog:",
     "oxlint": "catalog:",
     "playwright": "catalog:",

@@ -9,7 +9,7 @@
     },
     "dev": {
       "dependsOn": [
-        "@boringparts/reference-vike-deployment#database:prepare:dev",
+        "@ykdz/reference-vike-deployment#database:prepare:dev",
         "^build"
       ],
       "cache": false,
@@ -58,7 +58,7 @@
     },
     "test:e2e": {
       "dependsOn": [
-        "@boringparts/reference-vike-deployment#database:prepare:e2e",
+        "@ykdz/reference-vike-deployment#database:prepare:e2e",
         "^build",
         "build",
         "browser:prepare"

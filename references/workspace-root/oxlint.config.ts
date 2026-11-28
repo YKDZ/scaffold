@@ -1,4 +1,4 @@
-import lintConfiguration from "@boringparts/reference-tooling-config/oxlint";
+import lintConfiguration from "@ykdz/reference-tooling-config/oxlint";
 import { defineConfig } from "oxlint";
 
 export default defineConfig({

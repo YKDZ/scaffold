@@ -1,5 +1,5 @@
 {
-  "name": "template",
+  "name": "scaffold",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,7 +10,6 @@
     "typecheck": "tsc --build --noEmit --pretty false",
     "test": "node --conditions=source --test --test-reporter=spec 'test/**/*.test.ts'",
     "check": "node --conditions=source scripts/task-gates.ts check",
-    "check:containers": "node --conditions=source scripts/verify-containers.ts",
     "check:heavy": "node --conditions=source scripts/task-gates.ts check:heavy",
     "check:full": "node --conditions=source scripts/task-gates.ts check:full",
     "fix": "node --conditions=source scripts/task-gates.ts fix",
@@ -19,11 +18,10 @@
     "publication:publish": "changeset publish --from-pack-dir .changeset/packed"
   },
   "devDependencies": {
-    "@boringparts/reference-workspace-root": "workspace:*",
-    "@boringparts/tooling-config": "workspace:./packages/tooling-config",
     "@changesets/cli": "catalog:",
     "@devcontainers/cli": "catalog:",
     "@types/node": "catalog:",
+    "@ykdz/tooling-config": "workspace:./packages/tooling-config",
     "oxfmt": "catalog:",
     "oxlint": "catalog:",
     "tsrs": "catalog:",

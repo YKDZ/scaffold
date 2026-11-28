@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { createArtifactKey } from "@boringparts/reference-node-lib";
+import { createArtifactKey } from "@ykdz/reference-node-lib";
 
 void describe("createArtifactKey", () => {
   void it("builds a deterministic artifact file name and digest", () => {

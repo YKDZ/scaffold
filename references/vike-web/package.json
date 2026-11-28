@@ -1,5 +1,5 @@
 {
-  "name": "@boringparts/reference-vike-web",
+  "name": "@ykdz/reference-vike-web",
   "version": "0.0.0",
   "private": true,
   "files": [
@@ -20,9 +20,6 @@
       "default": "./server/*.ts"
     }
   },
-  "exports": {
-    "./reference": "./package.json"
-  },
   "scripts": {
     "browser:prepare": "playwright install chromium",
     "build": "vike build",
@@ -39,8 +36,8 @@
     "typecheck": "vue-tsc --build --noEmit --pretty false"
   },
   "dependencies": {
-    "@boringparts/reference-vike-db": "workspace:*",
     "@vikejs/hono": "catalog:",
+    "@ykdz/reference-vike-db": "workspace:*",
     "hono": "catalog:",
     "srvx": "catalog:",
     "telefunc": "catalog:",
@@ -49,13 +46,13 @@
     "vue": "catalog:"
   },
   "devDependencies": {
-    "@boringparts/reference-tooling-config": "workspace:*",
     "@playwright/test": "catalog:",
     "@tailwindcss/vite": "catalog:",
     "@types/node": "catalog:",
     "@vitejs/plugin-vue": "catalog:",
     "@vitest/browser-playwright": "catalog:",
     "@vue/tsconfig": "catalog:",
+    "@ykdz/reference-tooling-config": "workspace:*",
     "oxfmt": "catalog:",
     "oxlint": "catalog:",
     "playwright": "catalog:",

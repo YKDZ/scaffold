@@ -1,11 +1,8 @@
 {
-  "name": "@boringparts/reference-vue-hono-e2e",
+  "name": "@ykdz/reference-vue-hono-e2e",
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "exports": {
-    "./reference": "./package.json"
-  },
   "scripts": {
     "format:check": "oxfmt --list-different .",
     "format:write": "oxfmt --write .",
@@ -16,11 +13,11 @@
     "test:e2e": "playwright test"
   },
   "devDependencies": {
-    "@boringparts/reference-hono-api": "workspace:*",
-    "@boringparts/reference-tooling-config": "workspace:*",
-    "@boringparts/reference-vue-hono-web": "workspace:*",
     "@playwright/test": "catalog:",
     "@types/node": "catalog:",
+    "@ykdz/reference-hono-api": "workspace:*",
+    "@ykdz/reference-tooling-config": "workspace:*",
+    "@ykdz/reference-vue-hono-web": "workspace:*",
     "oxfmt": "catalog:",
     "oxlint": "catalog:",
     "playwright": "catalog:",

@@ -1,0 +1,14 @@
+nodeLinker: isolated
+preferSymlinkedExecutables: true
+shellEmulator: true
+autoInstallPeers: false
+injectWorkspacePackages: false
+dedupeInjectedDeps: false
+syncInjectedDepsAfterScripts:
+  - build
+minimumReleaseAge: 1440
+minimumReleaseAgeStrict: true
+allowBuilds:
+  esbuild: true
+minimumReleaseAgeExclude:
+  - "@boringparts/cli-contract"

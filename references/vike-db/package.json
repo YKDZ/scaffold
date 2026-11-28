@@ -1,5 +1,5 @@
 {
-  "name": "@boringparts/reference-vike-db",
+  "name": "@ykdz/reference-vike-db",
   "version": "0.0.0",
   "private": true,
   "files": [
@@ -43,8 +43,7 @@
       "source": "./src/types.ts",
       "types": "./dist/types.d.ts"
     },
-    "./package.json": "./package.json",
-    "./reference": "./package.json"
+    "./package.json": "./package.json"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json --pretty false",
@@ -61,8 +60,8 @@
     "drizzle-orm": "catalog:"
   },
   "devDependencies": {
-    "@boringparts/reference-tooling-config": "workspace:*",
     "@types/node": "catalog:",
+    "@ykdz/reference-tooling-config": "workspace:*",
     "oxfmt": "catalog:",
     "oxlint": "catalog:",
     "tsrs": "catalog:",

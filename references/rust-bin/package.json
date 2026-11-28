@@ -1,11 +1,8 @@
 {
-  "name": "@boringparts/reference-rust-bin",
+  "name": "@ykdz/reference-rust-bin",
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "exports": {
-    "./reference": "./package.json"
-  },
   "scripts": {
     "build": "cargo build",
     "format:check": "cargo fmt --all -- --check && oxfmt --list-different package.json turbo.json rust-toolchain.toml",

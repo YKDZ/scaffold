@@ -19,7 +19,7 @@ export function assertDatabaseReady(db: Database) {
     const profile = process.env.DATABASE_PROFILE;
     const preparation =
       profile === "dev" || profile === "test" || profile === "e2e"
-        ? `Run \`pnpm --filter @boringparts/reference-vike-deployment run database:prepare:${profile}\``
+        ? `Run \`pnpm --filter @ykdz/reference-vike-deployment run database:prepare:${profile}\``
         : "Apply the accompanying migration artifact to the deployment database";
     throw new Error(
       `DATABASE_NOT_READY: Database is not ready. ${preparation}, then retry.`,

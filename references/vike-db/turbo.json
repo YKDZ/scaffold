@@ -34,9 +34,7 @@
       "tags": ["work:repair"]
     },
     "test": {
-      "dependsOn": [
-        "@boringparts/reference-vike-deployment#database:prepare:test"
-      ],
+      "dependsOn": ["@ykdz/reference-vike-deployment#database:prepare:test"],
       "outputs": [],
       "tags": ["quality:light"]
     },

@@ -9,7 +9,7 @@
     },
     "build": {
       "cache": true,
-      "dependsOn": ["@boringparts/reference-hono-api#build", "^build"],
+      "dependsOn": ["@ykdz/reference-hono-api#build", "^build"],
       "outputs": ["dist/**"],
       "tags": ["quality:light"]
     },
@@ -33,13 +33,13 @@
     },
     "lint": {
       "cache": true,
-      "dependsOn": ["@boringparts/reference-hono-api#build", "^lint"],
+      "dependsOn": ["@ykdz/reference-hono-api#build", "^lint"],
       "outputs": [],
       "tags": ["quality:light"]
     },
     "lint:fix": {
       "cache": false,
-      "dependsOn": ["@boringparts/reference-hono-api#build"],
+      "dependsOn": ["@ykdz/reference-hono-api#build"],
       "outputs": [],
       "tags": ["work:repair"]
     },
@@ -56,7 +56,7 @@
     },
     "typecheck": {
       "cache": true,
-      "dependsOn": ["@boringparts/reference-hono-api#build", "^typecheck"],
+      "dependsOn": ["@ykdz/reference-hono-api#build", "^typecheck"],
       "outputs": [],
       "tags": ["quality:light"]
     }
