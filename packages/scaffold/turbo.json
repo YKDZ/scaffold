@@ -7,8 +7,18 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "../presets/**",
+        "!../presets/node_modules/**",
+        "!../presets/.turbo/**",
         "../../pnpm-workspace.yaml",
-        "../../references/**"
+        "../../references/**",
+        "!../../references/**/node_modules/**",
+        "!../../references/**/.turbo/**",
+        "!../../references/**/dist/**",
+        "!../../references/**/.local/**",
+        "!../../references/**/target/**",
+        "!../../references/**/playwright-report/**",
+        "!../../references/**/test-results/**",
+        "!../../references/**/.vitest/**"
       ],
       "outputs": ["dist/**", "templates/**"],
       "tags": ["work:preparation"]
@@ -42,8 +52,18 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "../presets/**",
+        "!../presets/node_modules/**",
+        "!../presets/.turbo/**",
         "../../pnpm-workspace.yaml",
-        "../../references/**"
+        "../../references/**",
+        "!../../references/**/node_modules/**",
+        "!../../references/**/.turbo/**",
+        "!../../references/**/dist/**",
+        "!../../references/**/.local/**",
+        "!../../references/**/target/**",
+        "!../../references/**/playwright-report/**",
+        "!../../references/**/test-results/**",
+        "!../../references/**/.vitest/**"
       ],
       "outputs": [],
       "tags": ["quality:light"]

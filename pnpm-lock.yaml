@@ -373,12 +373,6 @@ importers:
       '@boringparts/cli-contract':
         specifier: 'catalog:'
         version: 0.7.0
-      smol-toml:
-        specifier: 'catalog:'
-        version: 1.9.1
-      yaml:
-        specifier: 'catalog:'
-        version: 2.9.1
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -413,6 +407,9 @@ importers:
       typescript-7:
         specifier: 'catalog:'
         version: typescript@7.0.2
+      yaml:
+        specifier: 'catalog:'
+        version: 2.9.1
 
   packages/tooling-config:
     devDependencies:
@@ -996,7 +993,7 @@ packages:
     engines: {node: '>=24.0.0'}
 
   '@boringparts/template@file:../../.scratch/packed/boringparts-template-0.4.0.tgz':
-    resolution: {integrity: sha512-F8ElURmvH6tsGtJayeZgdd/Ul2nYIqxKY02zEyy5AnINmufd0zJ9RdFuAEig5YxRbdlXLNZ35PAHTXz2NBA9Cg==, tarball: file:../../.scratch/packed/boringparts-template-0.4.0.tgz}
+    resolution: {integrity: sha512-pbjZR2P0uRGbq0fDVEJkPhLDCqLLMvncCT+CrjQU4aWvvotfpNgVWulgvW7EKD4Xc9j0Vp+wPFv6QSfk7JXGSg==, tarball: file:../../.scratch/packed/boringparts-template-0.4.0.tgz}
     version: 0.4.0
     engines: {node: '>=24.0.0'}
 

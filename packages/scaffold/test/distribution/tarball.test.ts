@@ -512,6 +512,10 @@ void describe("@ykdz/scaffold distribution tarball and preset-deletion closure",
         false,
       );
       assert.equal("@ykdz/presets" in packedManifest.dependencies, false);
+      assert.deepStrictEqual(
+        Object.keys(packedManifest.dependencies).toSorted(),
+        ["@boringparts/cli-contract", "zod"],
+      );
       for (const [dep, spec] of Object.entries(packedManifest.dependencies)) {
         assert.equal(
           spec.startsWith("catalog:") ||
@@ -805,6 +809,11 @@ assert.deepStrictEqual(
       runExec(
         "pnpm",
         ["--filter", "@ykdz/scaffold", "run", "build"],
+        copyRepoDir,
+      );
+      runExec(
+        "pnpm",
+        ["--filter", "@ykdz/scaffold", "run", "test"],
         copyRepoDir,
       );
 

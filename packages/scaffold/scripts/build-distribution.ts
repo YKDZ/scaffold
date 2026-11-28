@@ -6,6 +6,7 @@ import {
   readFileSync,
   rmSync,
 } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -76,6 +77,12 @@ async function main(): Promise<void> {
     readonly dependencies?: Readonly<Record<string, string>>;
   };
   const externalDependencies = Object.keys(manifest.dependencies ?? {});
+  const requireFromPackage = createRequire(import.meta.url);
+  // `yaml`'s `node` export is CommonJS (`require("process")`), while its `default` browser entry is pure ESM.
+  const yamlEsmEntry = path.join(
+    path.dirname(requireFromPackage.resolve("yaml/package.json")),
+    "browser/index.js",
+  );
 
   // Bundle @ykdz/presets and @boringparts/template into dist/ while keeping published npm runtime deps external.
   await esbuild({
@@ -90,6 +97,7 @@ async function main(): Promise<void> {
     platform: "node",
     target: "node24",
     conditions: ["source", "node", "import", "default"],
+    alias: { yaml: yamlEsmEntry },
     external: ["node:*", ...externalDependencies],
     logLevel: "warning",
   });

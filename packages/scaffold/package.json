@@ -47,8 +47,6 @@
   },
   "dependencies": {
     "@boringparts/cli-contract": "catalog:",
-    "smol-toml": "catalog:",
-    "yaml": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
@@ -60,7 +58,8 @@
     "oxfmt": "catalog:",
     "oxlint": "catalog:",
     "tsrs": "catalog:",
-    "typescript-7": "catalog:"
+    "typescript-7": "catalog:",
+    "yaml": "catalog:"
   },
   "devEngines": {
     "runtime": {
