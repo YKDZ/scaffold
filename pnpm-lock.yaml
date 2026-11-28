@@ -176,6 +176,9 @@ catalogs:
     '@boringparts/cli-contract':
       specifier: 0.7.0
       version: 0.7.0
+    '@boringparts/template':
+      specifier: file:../../.scratch/packed/boringparts-template-0.4.0.tgz
+      version: file:../../.scratch/packed/boringparts-template-0.4.0.tgz
     '@changesets/cli':
       specifier: 3.0.3
       version: 3.0.3
@@ -218,6 +221,9 @@ catalogs:
     drizzle-orm:
       specifier: 1.0.0-rc.6
       version: 1.0.0-rc.6
+    esbuild:
+      specifier: ^0.27.0
+      version: 0.27.7
     hono:
       specifier: ^4.13.19
       version: 4.13.22
@@ -233,6 +239,9 @@ catalogs:
     playwright:
       specifier: 1.64.0
       version: 1.64.0
+    smol-toml:
+      specifier: ^1.8.0
+      version: 1.9.1
     srvx:
       specifier: ^1.0.8
       version: 1.0.8
@@ -275,6 +284,9 @@ catalogs:
     vue-tsc:
       specifier: ^3.3.14
       version: 3.3.14
+    yaml:
+      specifier: ^2.9.0
+      version: 2.9.1
     zod:
       specifier: ^4.6.7
       version: 4.6.7
@@ -318,6 +330,86 @@ importers:
       turbo:
         specifier: 'catalog:'
         version: 2.11.13
+      typescript-7:
+        specifier: 'catalog:'
+        version: typescript@7.0.2
+
+  packages/presets:
+    dependencies:
+      '@boringparts/template':
+        specifier: 'catalog:'
+        version: file:../../.scratch/packed/boringparts-template-0.4.0.tgz
+      smol-toml:
+        specifier: 'catalog:'
+        version: 1.9.1
+      yaml:
+        specifier: 'catalog:'
+        version: 2.9.1
+    devDependencies:
+      '@types/node':
+        specifier: catalog:node-24
+        version: 24.0.15
+      '@ykdz/tooling-config':
+        specifier: workspace:*
+        version: link:../tooling-config
+      node:
+        specifier: runtime:24.0.0
+        version: runtime:24.0.0
+      oxfmt:
+        specifier: 'catalog:'
+        version: 0.79.0
+      oxlint:
+        specifier: 'catalog:'
+        version: 1.94.0
+      tsrs:
+        specifier: 'catalog:'
+        version: 7.1.0-beta.tsrs4
+      typescript-7:
+        specifier: 'catalog:'
+        version: typescript@7.0.2
+
+  packages/scaffold:
+    dependencies:
+      '@boringparts/cli-contract':
+        specifier: 'catalog:'
+        version: 0.7.0
+      smol-toml:
+        specifier: 'catalog:'
+        version: 1.9.1
+      yaml:
+        specifier: 'catalog:'
+        version: 2.9.1
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
+    devDependencies:
+      '@boringparts/template':
+        specifier: 'catalog:'
+        version: file:../../.scratch/packed/boringparts-template-0.4.0.tgz
+      '@types/node':
+        specifier: catalog:node-24
+        version: 24.0.15
+      '@ykdz/presets':
+        specifier: workspace:*
+        version: link:../presets
+      '@ykdz/tooling-config':
+        specifier: workspace:*
+        version: link:../tooling-config
+      esbuild:
+        specifier: 'catalog:'
+        version: 0.27.7
+      node:
+        specifier: runtime:24.0.0
+        version: runtime:24.0.0
+      oxfmt:
+        specifier: 'catalog:'
+        version: 0.79.0
+      oxlint:
+        specifier: 'catalog:'
+        version: 1.94.0
+      tsrs:
+        specifier: 'catalog:'
+        version: 7.1.0-beta.tsrs4
       typescript-7:
         specifier: 'catalog:'
         version: typescript@7.0.2
@@ -901,6 +993,11 @@ packages:
 
   '@boringparts/cli-contract@0.7.0':
     resolution: {integrity: sha512-ZOvdqHGKY0DHIigEOhqswWxma+Fz7fowsIg4ci4mF1Ier6NmWbVpGDATtPfPbMs75wQukejml/zCCX2ujxhFRg==}
+    engines: {node: '>=24.0.0'}
+
+  '@boringparts/template@file:../../.scratch/packed/boringparts-template-0.4.0.tgz':
+    resolution: {integrity: sha512-F8ElURmvH6tsGtJayeZgdd/Ul2nYIqxKY02zEyy5AnINmufd0zJ9RdFuAEig5YxRbdlXLNZ35PAHTXz2NBA9Cg==, tarball: file:../../.scratch/packed/boringparts-template-0.4.0.tgz}
+    version: 0.4.0
     engines: {node: '>=24.0.0'}
 
   '@brillout/import@0.2.6':
@@ -3150,6 +3247,10 @@ packages:
     resolution: {integrity: sha512-2WCqLdt12eN6ehLI50S2/ZxoowXU3DD1KVPRyVP0WEsFahrGZZmCdq1K59qjJljMRIDTwx1D9YaRK+hDneBUMg==}
     engines: {node: '>=20'}
 
+  smol-toml@1.9.1:
+    resolution: {integrity: sha512-j7WyPdf0CJoutMzMoPLF/bVXHtKZIT9Rb4eGeEbWw8X2t5oirjPgpL+OpaENZrILYaXqYwnVH+qgUwVbl+pUJQ==}
+    engines: {node: '>= 18'}
+
   source-map-js@1.2.4:
     resolution: {integrity: sha512-J7ZjMvHd9O1fcT/5V09QWaaSl2BbWx3F6O08spde82Namf9UB0GxRVIPiNbVsdKkoizHiSpTodo3vp2bAy91MA==}
     engines: {node: '>=6.0.0'}
@@ -3566,6 +3667,10 @@ snapshots:
   '@boringparts/cli-contract@0.7.0':
     dependencies:
       '@standard-schema/spec': 1.1.0
+
+  '@boringparts/template@file:../../.scratch/packed/boringparts-template-0.4.0.tgz':
+    dependencies:
+      yaml: 2.9.1
 
   '@brillout/import@0.2.6': {}
 
@@ -4678,7 +4783,6 @@ snapshots:
       '@esbuild/win32-arm64': 0.27.7
       '@esbuild/win32-ia32': 0.27.7
       '@esbuild/win32-x64': 0.27.7
-    optional: true
 
   escalade@3.2.0: {}
 
@@ -5074,6 +5178,8 @@ snapshots:
       totalist: 3.0.1
 
   sisteransi@2.0.0: {}
+
+  smol-toml@1.9.1: {}
 
   source-map-js@1.2.4: {}
 

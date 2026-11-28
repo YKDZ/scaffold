@@ -1,0 +1,74 @@
+{
+  "name": "@ykdz/scaffold",
+  "version": "0.1.0",
+  "private": false,
+  "description": "Project template generator for ykdz starter monorepos.",
+  "keywords": [
+    "cli",
+    "project-template",
+    "starter"
+  ],
+  "license": "MIT",
+  "bin": {
+    "scaffold": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "templates"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "source": "./src/main.ts",
+      "types": "./dist/main.d.ts",
+      "default": "./dist/main.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/main.d.ts",
+        "default": "./dist/main.js"
+      },
+      "./package.json": "./package.json"
+    },
+    "access": "public"
+  },
+  "scripts": {
+    "build": "node --conditions=source scripts/build-distribution.ts",
+    "format:check": "oxfmt --list-different .",
+    "format:write": "oxfmt --write .",
+    "lint": "oxlint --quiet --format=unix --ignore-pattern node_modules --ignore-pattern dist --ignore-pattern templates .",
+    "lint:fix": "oxlint --format=unix --ignore-pattern node_modules --ignore-pattern dist --ignore-pattern templates . --fix",
+    "test": "node --conditions=source --test --test-reporter=spec 'test/unit/**/*.test.ts' 'test/integration/**/*.test.ts'",
+    "typecheck": "tsc -p tsconfig.node.json --noEmit --pretty false"
+  },
+  "dependencies": {
+    "@boringparts/cli-contract": "catalog:",
+    "smol-toml": "catalog:",
+    "yaml": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@boringparts/template": "catalog:",
+    "@types/node": "catalog:node-24",
+    "@ykdz/presets": "workspace:*",
+    "@ykdz/tooling-config": "workspace:*",
+    "esbuild": "catalog:",
+    "oxfmt": "catalog:",
+    "oxlint": "catalog:",
+    "tsrs": "catalog:",
+    "typescript-7": "catalog:"
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "24.0.0",
+      "onFail": "download"
+    }
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  }
+}
