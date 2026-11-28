@@ -1,1 +1,1 @@
-export { default } from "@boringparts/reference-tooling-config/oxfmt";
+export { default } from "@ykdz/reference-tooling-config/oxfmt";

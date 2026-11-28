@@ -1,5 +1,5 @@
 {
-  "name": "@boringparts/reference-ts-cli",
+  "name": "@ykdz/reference-ts-cli",
   "version": "0.0.0",
   "private": true,
   "bin": {
@@ -9,9 +9,6 @@
     "dist"
   ],
   "type": "module",
-  "exports": {
-    "./reference": "./package.json"
-  },
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.build.json --pretty false",
     "format:check": "oxfmt --list-different .",
@@ -28,8 +25,8 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@boringparts/reference-tooling-config": "workspace:*",
     "@types/node": "catalog:node-24",
+    "@ykdz/reference-tooling-config": "workspace:*",
     "oxfmt": "catalog:",
     "oxlint": "catalog:",
     "tsrs": "catalog:",

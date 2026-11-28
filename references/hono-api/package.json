@@ -1,5 +1,5 @@
 {
-  "name": "@boringparts/reference-hono-api",
+  "name": "@ykdz/reference-hono-api",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -14,8 +14,7 @@
     ".": {
       "default": "./dist/index.js",
       "types": "./dist/index.d.ts"
-    },
-    "./reference": "./package.json"
+    }
   },
   "scripts": {
     "format:check": "oxfmt --list-different .",
@@ -33,8 +32,8 @@
     "hono": "catalog:"
   },
   "devDependencies": {
-    "@boringparts/reference-tooling-config": "workspace:*",
     "@types/node": "catalog:",
+    "@ykdz/reference-tooling-config": "workspace:*",
     "oxfmt": "catalog:",
     "oxlint": "catalog:",
     "tsrs": "catalog:",

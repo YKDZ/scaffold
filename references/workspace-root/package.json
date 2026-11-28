@@ -1,12 +1,8 @@
 {
-  "name": "@boringparts/reference-workspace-root",
+  "name": "@ykdz/reference-workspace-root",
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "exports": {
-    "./reference": "./package.json",
-    "./task-gates": "./scripts/task-gates.ts"
-  },
   "scripts": {
     "format:check": "oxfmt --list-different --no-error-on-unmatched-pattern *.json pnpm-workspace.yaml pnpm-lock.yaml *.config.ts .gitignore .vscode .github .changeset/config.json .devcontainer resources scripts test",
     "format:write": "oxfmt --write --no-error-on-unmatched-pattern *.json pnpm-workspace.yaml pnpm-lock.yaml *.config.ts .gitignore .vscode .github .changeset/config.json .devcontainer resources scripts test",
@@ -20,8 +16,8 @@
     "boundaries": "turbo boundaries"
   },
   "devDependencies": {
-    "@boringparts/reference-tooling-config": "workspace:*",
     "@types/node": "catalog:",
+    "@ykdz/reference-tooling-config": "workspace:*",
     "oxfmt": "catalog:",
     "oxlint": "catalog:",
     "tsrs": "catalog:",

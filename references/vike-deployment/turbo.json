@@ -9,9 +9,9 @@
     },
     "check:deployment": {
       "dependsOn": [
-        "@boringparts/reference-vike-db#build",
-        "@boringparts/reference-vike-web#build",
-        "@boringparts/reference-vike-web#browser:prepare"
+        "@ykdz/reference-vike-db#build",
+        "@ykdz/reference-vike-web#build",
+        "@ykdz/reference-vike-web#browser:prepare"
       ],
       "cache": false,
       "tags": ["quality:heavy"]

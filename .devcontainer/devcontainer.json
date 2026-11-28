@@ -1,5 +1,5 @@
 {
-  "name": "template",
+  "name": "scaffold",
   "build": {
     "dockerfile": "Dockerfile",
     "args": {

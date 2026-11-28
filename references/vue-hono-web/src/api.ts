@@ -1,4 +1,4 @@
-import type { AppType } from "@boringparts/reference-hono-api";
+import type { AppType } from "@ykdz/reference-hono-api";
 
 type HealthResponse = AppType extends object
   ? { readonly status: string }
