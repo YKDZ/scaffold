@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -113,6 +115,44 @@ void describe("@ykdz/presets catalog and policy isolation", () => {
       false,
     );
     assert.equal(workspaceYaml.minimumReleaseAgeExclude, undefined);
+
+    const tempDir = mkdtempSync(path.join(tmpdir(), "presets-policy-filter-"));
+    try {
+      const syntheticWorkspaceYaml = path.join(tempDir, "pnpm-workspace.yaml");
+      writeFileSync(
+        syntheticWorkspaceYaml,
+        [
+          "catalog:",
+          '  oxfmt: "file:../local-oxfmt.tgz"',
+          '  "@changesets/cli": 3.0.3',
+          '  unused-host-pkg: "1.0.0"',
+          "catalogs:",
+          "  unused-catalog:",
+          '    foo: "1.0.0"',
+          "overrides:",
+          '  "foo>bar": "file:../local-bar.tgz"',
+          '  "pinia>typescript": "-"',
+          "",
+        ].join("\n"),
+      );
+      const nonPublishablePresets = builtInPresets.filter((preset) =>
+        preset.nodes.every((node) => !node.referencePackage.publishable),
+      );
+      const syntheticPolicy = loadTargetWorkspacePolicy(
+        source,
+        syntheticWorkspaceYaml,
+        nonPublishablePresets,
+      );
+      assert.equal("oxfmt" in syntheticPolicy.catalog, false);
+      assert.equal("@changesets/cli" in syntheticPolicy.catalog, false);
+      assert.equal("unused-host-pkg" in syntheticPolicy.catalog, false);
+      assert.equal("unused-catalog" in syntheticPolicy.catalogs, false);
+      assert.deepStrictEqual(syntheticPolicy.overrides, {
+        "pinia>typescript": "-",
+      });
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
   });
 
   void it("deduplicates identical browser-test devcontainer layers across multiple frontend apps", () => {

@@ -177,8 +177,8 @@ catalogs:
       specifier: 0.7.0
       version: 0.7.0
     '@boringparts/template':
-      specifier: file:../../.scratch/packed/boringparts-template-0.4.0.tgz
-      version: file:../../.scratch/packed/boringparts-template-0.4.0.tgz
+      specifier: ^0.5.0
+      version: 0.5.0
     '@changesets/cli':
       specifier: 3.0.3
       version: 3.0.3
@@ -338,7 +338,7 @@ importers:
     dependencies:
       '@boringparts/template':
         specifier: 'catalog:'
-        version: file:../../.scratch/packed/boringparts-template-0.4.0.tgz
+        version: 0.5.0
       smol-toml:
         specifier: 'catalog:'
         version: 1.9.1
@@ -379,7 +379,7 @@ importers:
     devDependencies:
       '@boringparts/template':
         specifier: 'catalog:'
-        version: file:../../.scratch/packed/boringparts-template-0.4.0.tgz
+        version: 0.5.0
       '@types/node':
         specifier: catalog:node-24
         version: 24.0.15
@@ -992,9 +992,8 @@ packages:
     resolution: {integrity: sha512-ZOvdqHGKY0DHIigEOhqswWxma+Fz7fowsIg4ci4mF1Ier6NmWbVpGDATtPfPbMs75wQukejml/zCCX2ujxhFRg==}
     engines: {node: '>=24.0.0'}
 
-  '@boringparts/template@file:../../.scratch/packed/boringparts-template-0.4.0.tgz':
-    resolution: {integrity: sha512-1+GRmwAlX4pmw0AOFrkCbfQDrZs7ECIuwZxRRP+gZpG+wvbwWrzMrABS8SsK0EzoW4i7JzBfOFsEhFugyDZEUQ==, tarball: file:../../.scratch/packed/boringparts-template-0.4.0.tgz}
-    version: 0.4.0
+  '@boringparts/template@0.5.0':
+    resolution: {integrity: sha512-gqzOKZHOEWJ9mSMh0yd+cnc35UGhuEED9n5+YMMOXhTd1HNST4xShP0R/i/mTUzdimN9heV7ivpKK+lk04qZ6Q==}
     engines: {node: '>=24.0.0'}
 
   '@brillout/import@0.2.6':
@@ -3665,7 +3664,7 @@ snapshots:
     dependencies:
       '@standard-schema/spec': 1.1.0
 
-  '@boringparts/template@file:../../.scratch/packed/boringparts-template-0.4.0.tgz':
+  '@boringparts/template@0.5.0':
     dependencies:
       yaml: 2.9.1
 

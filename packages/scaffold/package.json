@@ -8,7 +8,15 @@
     "project-template",
     "starter"
   ],
+  "homepage": "https://github.com/YKDZ/scaffold",
+  "bugs": {
+    "url": "https://github.com/YKDZ/scaffold/issues"
+  },
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/YKDZ/scaffold.git"
+  },
   "bin": {
     "scaffold": "./dist/cli.js"
   },

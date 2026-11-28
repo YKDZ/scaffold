@@ -704,6 +704,25 @@ function preparePackagedScaffold(
   };
 }
 
+// Initialized workspaces omit pnpm-lock.yaml, so record the clean Git baseline right after `pnpm install` generates it.
+const initGitBaselineCommand: readonly [string, ...string[]] = [
+  "sh",
+  "-ec",
+  'git init --quiet --initial-branch=main && git add --all && git -c user.name="Scaffold container check" -c user.email="scaffold-container-check@localhost" -c core.hooksPath=/dev/null -c commit.gpgsign=false commit --quiet --no-verify -m "Baseline after dependency installation"',
+];
+
+function assertCleanGitWorktreeCommand(
+  stage: string,
+): readonly [string, ...string[]] {
+  return [
+    "sh",
+    "-ec",
+    'status_output="$(git status --porcelain)"\nif [ -n "$status_output" ]; then\n  echo "Git working tree is not clean after $1:" >&2\n  git status --short >&2\n  git --no-pager diff --no-ext-diff >&2\n  exit 1\nfi',
+    "_",
+    stage,
+  ];
+}
+
 async function runPresetScenario(options: {
   readonly scenario: PresetScenario;
   readonly scaffoldBin: string;
@@ -724,7 +743,7 @@ async function runPresetScenario(options: {
     );
 
     console.log(
-      `==> [${options.scenario.id}] Starting devcontainer & running pnpm check:full`,
+      `==> [${options.scenario.id}] Starting devcontainer & running pnpm fix + check:full`,
     );
     await runInsideDevcontainer({
       scenarioId: options.scenario.id,
@@ -732,7 +751,11 @@ async function runPresetScenario(options: {
       devcontainerBin: options.devcontainerBin,
       commands: [
         ["pnpm", "install"],
+        initGitBaselineCommand,
+        ["pnpm", "run", "fix"],
+        assertCleanGitWorktreeCommand("pnpm run fix"),
         ["pnpm", "run", "check:full"],
+        assertCleanGitWorktreeCommand("pnpm run check:full"),
       ],
       ...(options.diagnosticsDir === undefined
         ? {}
@@ -803,7 +826,7 @@ async function runRepoSmokeScenario(options: {
     );
 
     console.log(
-      "==> [repo-devcontainer] Starting devcontainer & running pnpm check",
+      "==> [repo-devcontainer] Starting devcontainer & running pnpm fix + check",
     );
     const extraContainerCopies = collectExternalWorkspaceFileCopies(
       options.workspaceRoot,
@@ -816,7 +839,10 @@ async function runRepoSmokeScenario(options: {
       extraContainerCopies,
       commands: [
         ["pnpm", "install", "--frozen-lockfile"],
+        ["pnpm", "run", "fix"],
+        assertCleanGitWorktreeCommand("pnpm run fix"),
         ["pnpm", "run", "check"],
+        assertCleanGitWorktreeCommand("pnpm run check"),
       ],
       ...(options.diagnosticsDir === undefined
         ? {}

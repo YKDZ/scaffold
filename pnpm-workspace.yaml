@@ -33,7 +33,7 @@ packages:
 
 catalog:
   "@boringparts/cli-contract": 0.7.0
-  "@boringparts/template": "file:../../.scratch/packed/boringparts-template-0.4.0.tgz"
+  "@boringparts/template": ^0.5.0
   "@changesets/cli": 3.0.3
   "@devcontainers/cli": 0.89.0
   "@hono/node-server": ^2.1.11

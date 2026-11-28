@@ -76,11 +76,37 @@ void describe("rust-bin preset", () => {
         cwd: crateDir,
         stdio: ["ignore", "pipe", "pipe"],
       });
+      execFileSync("cargo", ["check", "--offline"], {
+        cwd: crateDir,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
       execFileSync("cargo", ["test", "--locked", "--offline"], {
         cwd: crateDir,
         stdio: ["ignore", "pipe", "pipe"],
       });
       assert.equal(readFileSync(crateLockPath, "utf8"), crateLockRaw);
+
+      const alphaDir = path.join(workspaceDir, "acme-alpha");
+      const alphaPlan = bound.planProject({
+        cwd: workspaceDir,
+        dir: alphaDir,
+        presetSpecs: ["rust-bin:alpha"],
+      });
+      assert.equal(alphaPlan.ok, true);
+      if (alphaPlan.ok) {
+        const alphaProjection = bound.buildProjectProjection(
+          alphaPlan.blueprint,
+        );
+        assert.equal(bound.writeProjectProjection(alphaProjection).ok, true);
+        const alphaCrateDir = path.join(alphaDir, "crates/alpha");
+        const alphaLockPath = path.join(alphaCrateDir, "Cargo.lock");
+        const alphaLockRaw = readFileSync(alphaLockPath, "utf8");
+        execFileSync("cargo", ["check", "--offline"], {
+          cwd: alphaCrateDir,
+          stdio: ["ignore", "pipe", "pipe"],
+        });
+        assert.equal(readFileSync(alphaLockPath, "utf8"), alphaLockRaw);
+      }
 
       assert.equal(existsSync(path.join(targetDir, ".changeset")), false);
 
