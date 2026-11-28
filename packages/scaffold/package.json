@@ -42,6 +42,7 @@
     "lint": "oxlint --quiet --format=unix --ignore-pattern node_modules --ignore-pattern dist --ignore-pattern templates .",
     "lint:fix": "oxlint --format=unix --ignore-pattern node_modules --ignore-pattern dist --ignore-pattern templates . --fix",
     "test": "node --conditions=source --test --test-reporter=spec 'test/unit/**/*.test.ts' 'test/integration/**/*.test.ts'",
+    "test:dist": "node --test --test-timeout=240000 --test-reporter=spec 'test/distribution/**/*.test.ts'",
     "typecheck": "tsc -p tsconfig.node.json --noEmit --pretty false"
   },
   "dependencies": {

@@ -25,17 +25,21 @@ type RepoSmokeScenario = {
 
 type VerificationScenario = PresetScenario | RepoSmokeScenario;
 
-const presetScenarios: readonly PresetScenario[] = [
-  { kind: "preset", id: "ts-lib", args: ["--preset", "ts-lib"] },
-  { kind: "preset", id: "node-lib", args: ["--preset", "node-lib"] },
-  { kind: "preset", id: "ts-cli", args: ["--preset", "ts-cli"] },
-  { kind: "preset", id: "rust-bin", args: ["--preset", "rust-bin"] },
-  { kind: "preset", id: "vue-app", args: ["--preset", "vue-app"] },
-  { kind: "preset", id: "vue-hono-app", args: ["--preset", "vue-hono-app"] },
-  { kind: "preset", id: "vike-app", args: ["--preset", "vike-app"] },
+type CompositeScenarioRule = {
+  readonly id: string;
+  readonly requiredPresets: readonly string[];
+  readonly args: readonly string[];
+};
+
+type ExtraContainerCopy = {
+  readonly hostSourcePath: string;
+  readonly containerTargetPath: string;
+};
+
+const compositeScenarioRules: readonly CompositeScenarioRule[] = [
   {
-    kind: "preset",
     id: "vue-hono-fullstack",
+    requiredPresets: ["vue-hono-app", "ts-lib", "node-lib"],
     args: [
       "--preset",
       "vue-hono-app",
@@ -52,8 +56,8 @@ const presetScenarios: readonly PresetScenario[] = [
     ],
   },
   {
-    kind: "preset",
     id: "polyglot-cli",
+    requiredPresets: ["ts-cli", "ts-lib", "rust-bin"],
     args: [
       "--preset",
       "ts-cli:tool",
@@ -72,24 +76,6 @@ const repoSmokeScenario: RepoSmokeScenario = {
   id: "repo-devcontainer",
 };
 
-const allScenarios: readonly VerificationScenario[] = [
-  ...presetScenarios,
-  repoSmokeScenario,
-];
-
-const scenariosById = new Map<string, VerificationScenario>(
-  allScenarios.map((scenario) => [scenario.id, scenario]),
-);
-
-const localContextNames = new Set([
-  "AGENTS.md",
-  ".agents",
-  "docs",
-  ".scratch",
-  ".codex",
-  ".git",
-]);
-
 const diagnosticSubpaths = [
   "test-results",
   "playwright-report",
@@ -99,6 +85,27 @@ const diagnosticSubpaths = [
 function resolveExecutable(name: string, searchRoot: string): string {
   const candidate = path.join(searchRoot, "node_modules", ".bin", name);
   return existsSync(candidate) ? candidate : name;
+}
+
+function cleanSubprocessEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (
+      key.startsWith("npm_config_") ||
+      key.startsWith("npm_package_") ||
+      key === "npm_execpath" ||
+      key === "npm_lifecycle_event" ||
+      key === "npm_lifecycle_script" ||
+      key === "npm_node_execpath" ||
+      key === "INIT_CWD" ||
+      key === "PNPM_PACKAGE_NAME" ||
+      key === "PNPM_SCRIPT_SRC_DIR"
+    ) {
+      continue;
+    }
+    env[key] = value;
+  }
+  return env;
 }
 
 function runCaptured(
@@ -111,7 +118,7 @@ function runCaptured(
 ): string {
   return execFileSync(command, [...args], {
     cwd: options.cwd,
-    env: options.env,
+    env: options.env ?? cleanSubprocessEnv(),
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -128,7 +135,7 @@ function runStreaming(
   return new Promise((resolve, reject) => {
     const child = spawn(command, [...args], {
       cwd: options.cwd,
-      env: options.env,
+      env: options.env ?? cleanSubprocessEnv(),
       stdio: ["ignore", "inherit", "inherit"],
     });
     child.once("error", (error) => reject(error));
@@ -148,22 +155,30 @@ function runStreaming(
 
 type ParsedCliArgs =
   | { readonly action: "list" }
+  | { readonly action: "list-preset-json" }
   | {
       readonly action: "run";
-      readonly scenarios: readonly VerificationScenario[];
+      readonly selectedIds: readonly string[];
       readonly diagnosticsDir?: string;
     };
 
 function parseCliArgs(argv: readonly string[]): ParsedCliArgs {
   const args = argv[0] === "--" ? argv.slice(1) : argv;
   let listScenarios = false;
+  let listPresetJson = false;
   const selectedIds: string[] = [];
-  let diagnosticsDir = process.env.TEMPLATE_CONTAINER_DIAGNOSTICS_DIR;
+  let diagnosticsDir =
+    process.env.SCAFFOLD_CONTAINER_DIAGNOSTICS_DIR ??
+    process.env.TEMPLATE_CONTAINER_DIAGNOSTICS_DIR;
 
   for (let index = 0; index < args.length; index++) {
     const arg = args[index]!;
     if (arg === "--list-scenarios") {
       listScenarios = true;
+      continue;
+    }
+    if (arg === "--list-preset-scenarios-json") {
+      listPresetJson = true;
       continue;
     }
     if (arg === "--repo-smoke") {
@@ -193,36 +208,21 @@ function parseCliArgs(argv: readonly string[]): ParsedCliArgs {
     throw new Error(`Unknown argument: ${arg}`);
   }
 
+  if (listScenarios && listPresetJson) {
+    throw new Error(
+      "Cannot combine --list-scenarios and --list-preset-scenarios-json",
+    );
+  }
   if (listScenarios) {
     return { action: "list" };
   }
-
-  if (selectedIds.length === 0) {
-    return {
-      action: "run",
-      scenarios: allScenarios,
-      ...(diagnosticsDir === undefined ? {} : { diagnosticsDir }),
-    };
-  }
-
-  const seen = new Set<string>();
-  const scenarios: VerificationScenario[] = [];
-  for (const id of selectedIds) {
-    const scenario = scenariosById.get(id);
-    if (scenario === undefined) {
-      throw new Error(
-        `Unknown scenario "${id}". Available scenarios: ${allScenarios.map((s) => s.id).join(", ")}`,
-      );
-    }
-    if (!seen.has(id)) {
-      seen.add(id);
-      scenarios.push(scenario);
-    }
+  if (listPresetJson) {
+    return { action: "list-preset-json" };
   }
 
   return {
     action: "run",
-    scenarios,
+    selectedIds,
     ...(diagnosticsDir === undefined ? {} : { diagnosticsDir }),
   };
 }
@@ -253,22 +253,79 @@ async function runWithTransientRetry(
   }
 }
 
+function containerWorkspaceFolderFor(projectDir: string): string {
+  return `/workspaces/${path.basename(projectDir)}`;
+}
+
+// Stage pre-release `file:../...` tarballs from the outer workspace at the matching relative location inside the container.
+function collectExternalWorkspaceFileCopies(
+  workspaceRoot: string,
+  containerWorkspaceFolder: string,
+): ExtraContainerCopy[] {
+  const workspaceYamlPath = path.join(workspaceRoot, "pnpm-workspace.yaml");
+  if (!existsSync(workspaceYamlPath)) {
+    return [];
+  }
+
+  const content = readFileSync(workspaceYamlPath, "utf8");
+  const copies: ExtraContainerCopy[] = [];
+  const seen = new Set<string>();
+
+  for (const match of content.matchAll(/file:(\.\.\/[^\s"'#]+)/gu)) {
+    const rawRelPath = match[1];
+    if (rawRelPath === undefined) {
+      continue;
+    }
+    const normalizedRelPath = path.posix.normalize(
+      rawRelPath.replaceAll("\\", "/"),
+    );
+    if (!normalizedRelPath.startsWith("../") || seen.has(normalizedRelPath)) {
+      continue;
+    }
+    seen.add(normalizedRelPath);
+
+    const hostSourcePath = path.resolve(workspaceRoot, normalizedRelPath);
+    if (!existsSync(hostSourcePath)) {
+      continue;
+    }
+
+    const containerTargetPath = path.posix.resolve(
+      containerWorkspaceFolder,
+      normalizedRelPath,
+    );
+    if (
+      path.posix.relative(containerWorkspaceFolder, containerTargetPath) !==
+      normalizedRelPath
+    ) {
+      throw new Error(
+        `External file dependency "${rawRelPath}" escapes container root from ${containerWorkspaceFolder}`,
+      );
+    }
+
+    copies.push({ hostSourcePath, containerTargetPath });
+  }
+
+  return copies;
+}
+
 async function runInsideDevcontainer(options: {
   readonly scenarioId: string;
   readonly projectDir: string;
   readonly devcontainerBin: string;
   readonly commands: readonly (readonly [string, ...string[]])[];
+  readonly extraContainerCopies?: readonly ExtraContainerCopy[];
   readonly diagnosticsDir?: string;
 }): Promise<void> {
-  const uniqueId = `tpl-verify-${options.scenarioId}-${randomUUID().slice(0, 8)}`;
-  const idLabel = `com.boringparts.template.verify=${uniqueId}`;
-  const workspaceName = path.basename(options.projectDir);
-  const containerWorkspaceFolder = `/workspaces/${workspaceName}`;
+  const uniqueId = `scaffold-verify-${options.scenarioId}-${randomUUID().slice(0, 8)}`;
+  const idLabel = `com.ykdz.scaffold.verify=${uniqueId}`;
+  const containerWorkspaceFolder = containerWorkspaceFolderFor(
+    options.projectDir,
+  );
   const workspaceVolume = `${uniqueId}-workspace`;
   const ownedVolumes = new Set<string>([workspaceVolume]);
 
   const sessionTempDir = mkdtempSync(
-    path.join(tmpdir(), `template-dc-${options.scenarioId}-`),
+    path.join(tmpdir(), `scaffold-dc-${options.scenarioId}-`),
   );
   const devcontainerTmpDir = path.join(sessionTempDir, "dc-tmp");
   mkdirSync(devcontainerTmpDir, { recursive: true });
@@ -362,6 +419,48 @@ async function runInsideDevcontainer(options: {
       ],
       { cwd: options.projectDir },
     );
+
+    for (const copy of options.extraContainerCopies ?? []) {
+      const parentDir = path.posix.dirname(copy.containerTargetPath);
+      await runStreaming(
+        "docker",
+        [
+          "exec",
+          "-u",
+          "0",
+          containerId,
+          "sh",
+          "-c",
+          'umask 022 && mkdir -p "$1"',
+          "_",
+          parentDir,
+        ],
+        { cwd: options.projectDir },
+      );
+      await runStreaming(
+        "docker",
+        [
+          "cp",
+          copy.hostSourcePath,
+          `${containerId}:${copy.containerTargetPath}`,
+        ],
+        { cwd: options.projectDir },
+      );
+      await runStreaming(
+        "docker",
+        [
+          "exec",
+          "-u",
+          "0",
+          containerId,
+          "chmod",
+          "-R",
+          "a+rX",
+          copy.containerTargetPath,
+        ],
+        { cwd: options.projectDir },
+      );
+    }
 
     await runStreaming(
       options.devcontainerBin,
@@ -507,51 +606,121 @@ async function collectContainerDiagnostics(
   }
 }
 
+type PreparedPackagedScaffold = {
+  readonly scaffoldBin: string;
+  readonly consumerDir: string;
+  readonly presetScenarios: readonly PresetScenario[];
+};
+
+function preparePackagedScaffold(
+  workspaceRoot: string,
+  workDir: string,
+  verbose: boolean,
+): PreparedPackagedScaffold {
+  const scaffoldPkgDir = path.join(workspaceRoot, "packages/scaffold");
+  if (
+    !existsSync(path.join(scaffoldPkgDir, "dist/cli.js")) ||
+    !existsSync(path.join(scaffoldPkgDir, "templates/workspace-policy.json"))
+  ) {
+    if (verbose) {
+      console.log("==> Building @ykdz/scaffold distribution");
+    }
+    runCaptured("pnpm", ["--filter", "@ykdz/scaffold", "run", "build"], {
+      cwd: workspaceRoot,
+    });
+  }
+
+  const packDir = path.join(workDir, "packed");
+  const consumerDir = path.join(workDir, "consumer");
+  mkdirSync(packDir, { recursive: true });
+  mkdirSync(consumerDir, { recursive: true });
+
+  const packOut = runCaptured(
+    "pnpm",
+    ["--filter", "@ykdz/scaffold", "pack", "--pack-destination", packDir],
+    { cwd: workspaceRoot },
+  ).trim();
+  const tarballPath = packOut.split(/\r?\n/u).at(-1);
+  if (tarballPath === undefined || !existsSync(tarballPath)) {
+    throw new Error(`Failed to locate packed tarball: ${String(tarballPath)}`);
+  }
+
+  writeFileSync(
+    path.join(consumerDir, "package.json"),
+    JSON.stringify({
+      name: "isolated-scaffold-verifier",
+      private: true,
+      type: "module",
+    }),
+  );
+
+  if (verbose) {
+    console.log("==> Installing packed @ykdz/scaffold into isolated consumer");
+  }
+  runCaptured(
+    "npm",
+    [
+      "install",
+      "--engine-strict",
+      "--ignore-scripts=false",
+      "--no-audit",
+      "--no-fund",
+      tarballPath,
+    ],
+    { cwd: consumerDir },
+  );
+
+  const scaffoldBin = path.join(consumerDir, "node_modules/.bin/scaffold");
+  runCaptured(scaffoldBin, ["--version"], { cwd: consumerDir });
+  runCaptured(scaffoldBin, ["--schema"], { cwd: consumerDir });
+
+  const presetsPayload = JSON.parse(
+    runCaptured(scaffoldBin, ["presets"], { cwd: consumerDir }),
+  ) as {
+    readonly data: {
+      readonly presets: readonly { readonly name: string }[];
+    };
+  };
+  const presetNames = presetsPayload.data.presets.map((preset) => preset.name);
+  const availablePresets = new Set(presetNames);
+
+  const singleScenarios: PresetScenario[] = presetNames.map((name) => ({
+    kind: "preset",
+    id: name,
+    args: ["--preset", name],
+  }));
+  const compositeScenarios: PresetScenario[] = compositeScenarioRules
+    .filter((rule) =>
+      rule.requiredPresets.every((required) => availablePresets.has(required)),
+    )
+    .map((rule) => ({
+      kind: "preset",
+      id: rule.id,
+      args: rule.args,
+    }));
+
+  return {
+    scaffoldBin,
+    consumerDir,
+    presetScenarios: [...singleScenarios, ...compositeScenarios],
+  };
+}
+
 async function runPresetScenario(options: {
   readonly scenario: PresetScenario;
-  readonly tarballPath: string;
+  readonly scaffoldBin: string;
   readonly devcontainerBin: string;
   readonly diagnosticsDir?: string;
 }): Promise<void> {
   const workDir = mkdtempSync(
-    path.join(tmpdir(), `template-scenario-${options.scenario.id}-`),
+    path.join(tmpdir(), `scaffold-scenario-${options.scenario.id}-`),
   );
   try {
-    const consumerDir = path.join(workDir, "consumer");
     const projectDir = path.join(workDir, options.scenario.id);
-    mkdirSync(consumerDir, { recursive: true });
-    writeFileSync(
-      path.join(consumerDir, "package.json"),
-      JSON.stringify({
-        name: "isolated-verifier",
-        private: true,
-        type: "module",
-      }),
-    );
 
-    console.log(
-      `\n==> [${options.scenario.id}] Installing packed @boringparts/template`,
-    );
+    console.log(`\n==> [${options.scenario.id}] Running scaffold init`);
     await runStreaming(
-      "npm",
-      [
-        "install",
-        "--ignore-scripts=false",
-        "--no-audit",
-        "--no-fund",
-        options.tarballPath,
-      ],
-      { cwd: consumerDir },
-    );
-
-    const templateBin = path.join(consumerDir, "node_modules/.bin/template");
-    runCaptured(templateBin, ["--version"], { cwd: consumerDir });
-    runCaptured(templateBin, ["--schema"], { cwd: consumerDir });
-    runCaptured(templateBin, ["presets"], { cwd: consumerDir });
-
-    console.log(`==> [${options.scenario.id}] Running template init`);
-    await runStreaming(
-      templateBin,
+      options.scaffoldBin,
       ["init", projectDir, ...options.scenario.args],
       { cwd: workDir },
     );
@@ -582,9 +751,9 @@ async function runRepoSmokeScenario(options: {
   readonly devcontainerBin: string;
   readonly diagnosticsDir?: string;
 }): Promise<void> {
-  const workDir = mkdtempSync(path.join(tmpdir(), "template-repo-smoke-"));
+  const workDir = mkdtempSync(path.join(tmpdir(), "scaffold-repo-smoke-"));
   try {
-    const snapshotDir = path.join(workDir, "template");
+    const snapshotDir = path.join(workDir, "scaffold");
     mkdirSync(snapshotDir, { recursive: true });
 
     console.log(
@@ -599,12 +768,7 @@ async function runRepoSmokeScenario(options: {
       .filter(Boolean);
 
     for (const file of new Set(files)) {
-      const segments = file.split("/");
-      if (
-        localContextNames.has(segments[0]!) ||
-        file.startsWith(".changeset/packed/") ||
-        /^GLOSSARY.*\.md$/u.test(segments[0]!)
-      ) {
+      if (file.startsWith(".changeset/packed/")) {
         continue;
       }
       const sourcePath = path.join(options.workspaceRoot, file);
@@ -624,9 +788,9 @@ async function runRepoSmokeScenario(options: {
       "git",
       [
         "-c",
-        "user.name=Template container check",
+        "user.name=Scaffold container check",
         "-c",
-        "user.email=template-container-check@localhost",
+        "user.email=scaffold-container-check@localhost",
         "-c",
         "core.hooksPath=/dev/null",
         "-c",
@@ -643,10 +807,15 @@ async function runRepoSmokeScenario(options: {
     console.log(
       "==> [repo-devcontainer] Starting devcontainer & running pnpm check",
     );
+    const extraContainerCopies = collectExternalWorkspaceFileCopies(
+      options.workspaceRoot,
+      containerWorkspaceFolderFor(snapshotDir),
+    );
     await runInsideDevcontainer({
       scenarioId: repoSmokeScenario.id,
       projectDir: snapshotDir,
       devcontainerBin: options.devcontainerBin,
+      extraContainerCopies,
       commands: [
         ["pnpm", "install", "--frozen-lockfile"],
         ["pnpm", "run", "check"],
@@ -668,58 +837,77 @@ async function main(): Promise<void> {
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     console.error(
-      "Usage: verify-containers.ts [--list-scenarios] [--scenario <id>] [--repo-smoke] [--diagnostics-dir <dir>]",
+      "Usage: verify-containers.ts [--list-scenarios] [--list-preset-scenarios-json] [--scenario <id>] [--repo-smoke] [--diagnostics-dir <dir>]",
     );
     process.exitCode = 2;
     return;
   }
 
-  if (parsed.action === "list") {
-    for (const scenario of allScenarios) {
-      process.stdout.write(`${scenario.id}\n`);
-    }
-    return;
-  }
-
   const workspaceRoot = process.cwd();
   const devcontainerBin = resolveExecutable("devcontainer", workspaceRoot);
+  const repoSmokeOnly =
+    parsed.action === "run" &&
+    parsed.selectedIds.length > 0 &&
+    parsed.selectedIds.every((id) => id === repoSmokeScenario.id);
 
-  const needsTarball = parsed.scenarios.some(
-    (scenario) => scenario.kind === "preset",
-  );
-  const packWorkDir = needsTarball
-    ? mkdtempSync(path.join(tmpdir(), "template-verify-pack-"))
-    : undefined;
+  const packWorkDir = repoSmokeOnly
+    ? undefined
+    : mkdtempSync(path.join(tmpdir(), "scaffold-verify-pack-"));
 
   try {
-    let tarballPath: string | undefined;
-    if (needsTarball && packWorkDir !== undefined) {
-      console.log("==> Building @boringparts/template distribution");
-      await runStreaming(
-        "pnpm",
-        ["--filter", "@boringparts/template", "run", "build"],
-        { cwd: workspaceRoot },
+    const prepared =
+      packWorkDir === undefined
+        ? undefined
+        : preparePackagedScaffold(
+            workspaceRoot,
+            packWorkDir,
+            parsed.action === "run",
+          );
+
+    if (parsed.action === "list") {
+      for (const scenario of [
+        ...prepared!.presetScenarios,
+        repoSmokeScenario,
+      ]) {
+        process.stdout.write(`${scenario.id}\n`);
+      }
+      return;
+    }
+
+    if (parsed.action === "list-preset-json") {
+      process.stdout.write(
+        `${JSON.stringify(prepared!.presetScenarios.map((s) => s.id))}\n`,
       );
-      const packOut = runCaptured(
-        "pnpm",
-        [
-          "--filter",
-          "@boringparts/template",
-          "pack",
-          "--pack-destination",
-          packWorkDir,
-        ],
-        { cwd: workspaceRoot },
-      ).trim();
-      tarballPath = packOut.split(/\r?\n/u).at(-1);
-      if (tarballPath === undefined || !existsSync(tarballPath)) {
-        throw new Error(
-          `Failed to locate packed tarball: ${String(tarballPath)}`,
-        );
+      return;
+    }
+
+    const allScenarios: readonly VerificationScenario[] = repoSmokeOnly
+      ? [repoSmokeScenario]
+      : [...prepared!.presetScenarios, repoSmokeScenario];
+    const scenariosById = new Map<string, VerificationScenario>(
+      allScenarios.map((scenario) => [scenario.id, scenario]),
+    );
+
+    const scenariosToRun: VerificationScenario[] = [];
+    if (parsed.selectedIds.length === 0) {
+      scenariosToRun.push(...allScenarios);
+    } else {
+      const seen = new Set<string>();
+      for (const id of parsed.selectedIds) {
+        const scenario = scenariosById.get(id);
+        if (scenario === undefined) {
+          throw new Error(
+            `Unknown scenario "${id}". Available scenarios: ${allScenarios.map((s) => s.id).join(", ")}`,
+          );
+        }
+        if (!seen.has(id)) {
+          seen.add(id);
+          scenariosToRun.push(scenario);
+        }
       }
     }
 
-    for (const scenario of parsed.scenarios) {
+    for (const scenario of scenariosToRun) {
       if (scenario.kind === "repo-smoke") {
         await runRepoSmokeScenario({
           workspaceRoot,
@@ -731,7 +919,7 @@ async function main(): Promise<void> {
       } else {
         await runPresetScenario({
           scenario,
-          tarballPath: tarballPath!,
+          scaffoldBin: prepared!.scaffoldBin,
           devcontainerBin,
           ...(parsed.diagnosticsDir === undefined
             ? {}

@@ -17,6 +17,12 @@
     "//#check": {
       "tags": ["quality:entry"]
     },
+    "//#check:containers": {
+      "dependsOn": ["@ykdz/scaffold#build"],
+      "outputs": [],
+      "cache": false,
+      "tags": ["quality:heavy"]
+    },
     "//#check:full": {
       "tags": ["quality:entry"]
     },

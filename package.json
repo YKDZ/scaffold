@@ -10,6 +10,7 @@
     "typecheck": "tsc --build --noEmit --pretty false",
     "test": "node --conditions=source --test --test-reporter=spec 'test/**/*.test.ts'",
     "check": "node --conditions=source scripts/task-gates.ts check",
+    "check:containers": "node --conditions=source scripts/verify-containers.ts",
     "check:heavy": "node --conditions=source scripts/task-gates.ts check:heavy",
     "check:full": "node --conditions=source scripts/task-gates.ts check:full",
     "fix": "node --conditions=source scripts/task-gates.ts fix",
