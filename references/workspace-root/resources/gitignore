@@ -1,0 +1,12 @@
+node_modules/
+.pnpm-store/
+dist/
+target/
+.turbo/
+coverage/
+.env
+.vitest/
+.local/
+playwright-report/
+test-results/
+*.tsbuildinfo

@@ -1,0 +1,39 @@
+{
+  "name": "@boringparts/reference-vike-migrations",
+  "version": "0.0.0",
+  "private": true,
+  "files": [
+    "drizzle.config.ts",
+    "drizzle/migrations"
+  ],
+  "type": "module",
+  "exports": {
+    "./reference": "./package.json"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json --noEmit",
+    "db:generate": "DATABASE_PROFILE=dev NODE_OPTIONS=--conditions=source drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "db:prepare:deploy": "pnpm run db:migrate",
+    "db:push": "NODE_OPTIONS=--conditions=source drizzle-kit push",
+    "db:studio": "DATABASE_PROFILE=dev NODE_OPTIONS=--conditions=source drizzle-kit studio",
+    "format:check": "oxfmt --list-different .",
+    "format:write": "oxfmt --write .",
+    "lint": "oxlint --quiet --format=unix --ignore-pattern node_modules .",
+    "lint:fix": "oxlint --format=unix --ignore-pattern node_modules . --fix",
+    "typecheck": "tsc -p tsconfig.json --noEmit --pretty false"
+  },
+  "dependencies": {
+    "@boringparts/reference-vike-db": "workspace:*",
+    "drizzle-kit": "catalog:",
+    "drizzle-orm": "catalog:"
+  },
+  "devDependencies": {
+    "@boringparts/reference-tooling-config": "workspace:*",
+    "@types/node": "catalog:",
+    "oxfmt": "catalog:",
+    "oxlint": "catalog:",
+    "tsrs": "catalog:",
+    "typescript-7": "catalog:"
+  }
+}

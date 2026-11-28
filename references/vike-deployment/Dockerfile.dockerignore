@@ -1,0 +1,15 @@
+.git
+node_modules
+**/node_modules
+**/.turbo
+**/dist
+**/target
+**/playwright-report
+**/test-results
+**/.vitest
+**/.local
+*.sqlite
+*.sqlite-*
+**/*.sqlite
+**/*.sqlite-*
+.changeset/packed
