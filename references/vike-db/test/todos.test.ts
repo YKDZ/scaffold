@@ -68,8 +68,11 @@ void describe("todo queries", () => {
 
   void it("releases SQLite connections explicitly and on scope exit", () => {
     const db = createDatabase();
-    assertDatabaseReady(db);
-    closeDatabase(db);
+    try {
+      assertDatabaseReady(db);
+    } finally {
+      closeDatabase(db);
+    }
     assert.throws(() => assertDatabaseReady(db), /DATABASE_NOT_READY/);
 
     const disposeDatabase = () => {
