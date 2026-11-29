@@ -47,6 +47,11 @@
       "outputs": [],
       "inputs": ["$TURBO_DEFAULT$"],
       "tags": ["quality:light"]
+    },
+    "verule": {
+      "dependsOn": ["^build"],
+      "outputs": [],
+      "tags": ["quality:light"]
     }
   }
 }

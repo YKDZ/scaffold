@@ -22,3 +22,5 @@ allowBuilds:
 
 minimumReleaseAgeExclude:
   - "@boringparts/*"
+  - tssae
+  - "@tssae/*"

@@ -13,9 +13,11 @@
     "check:heavy": "node --conditions=source scripts/task-gates.ts check:heavy",
     "check:full": "node --conditions=source scripts/task-gates.ts check:full",
     "fix": "node --conditions=source scripts/task-gates.ts fix",
-    "boundaries": "turbo boundaries"
+    "boundaries": "turbo boundaries",
+    "verule": "verule check"
   },
   "devDependencies": {
+    "@boringparts/verule": "catalog:",
     "@types/node": "catalog:",
     "@ykdz/reference-tooling-config": "workspace:*",
     "oxfmt": "catalog:",

@@ -13,6 +13,8 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { inspectTaskGate } from "@ykdz/tooling-config/task-gates";
+
 const taskGatesPath = fileURLToPath(
   import.meta.resolve("@ykdz/tooling-config/task-gates"),
 );
@@ -527,6 +529,21 @@ void describe("task-gates public gate entry", () => {
       assert.deepStrictEqual(await readRuns(transitiveRoot), []);
     } finally {
       await rm(transitiveRoot, { recursive: true, force: true });
+    }
+  });
+
+  void it("rejects assigning Verule an on-demand role", async () => {
+    const root = await createWorkspace();
+    try {
+      await addRootTask(root, "verule", ["work:on-demand"]);
+      const { diagnostics } = inspectTaskGate("check", root);
+      assert.match(
+        diagnostics.join("\n"),
+        /\/\/#verule is a reserved verification task.*work:on-demand/u,
+      );
+      assert.deepStrictEqual(await readRuns(root), []);
+    } finally {
+      await rm(root, { recursive: true, force: true });
     }
   });
 

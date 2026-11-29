@@ -5,5 +5,11 @@
     "noEmit": true,
     "declarationMap": false
   },
-  "include": ["*.config.ts", "task-gates.ts", "scripts/**/*.ts"]
+  "include": [
+    "*.config.ts",
+    "verule.ts",
+    "task-gates.ts",
+    "scripts/**/*.ts",
+    "rules/**/*.ts"
+  ]
 }

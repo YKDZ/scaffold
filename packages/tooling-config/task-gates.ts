@@ -184,6 +184,7 @@ function protectedVerificationTask(task: TurboTask): boolean {
     task.name.startsWith("check:") ||
     task.name === "test" ||
     task.name.startsWith("test:") ||
+    task.name === "verule" ||
     task.name === "lint" ||
     task.name === "typecheck" ||
     task.name === "format:check"
@@ -280,6 +281,7 @@ function readTaskDirectory(
 
   const diagnostics: string[] = [];
   const tasks: TurboTask[] = [];
+  let rootVeruleCoversReferences = false;
   for (const packageItem of packageItems) {
     if (!isRecord(packageItem) || !isNonEmptyString(packageItem.name)) {
       diagnostics.push(
@@ -340,6 +342,14 @@ function readTaskDirectory(
       }
 
       const role = assignRole(taskWithoutRole, diagnostics);
+      if (
+        fullName === "//#verule" &&
+        role === "quality:light" &&
+        script === "verule check" &&
+        command === "verule check"
+      ) {
+        rootVeruleCoversReferences = true;
+      }
       tasks.push(
         role === undefined ? taskWithoutRole : { ...taskWithoutRole, role },
       );
@@ -351,6 +361,24 @@ function readTaskDirectory(
       !tasks.some((task) => task.packageName === "//" && task.name === name)
     ) {
       diagnostics.push(`Missing root public gate entry ${name}`);
+    }
+  }
+
+  // The reference root's Verule task is active in generated workspaces. Here,
+  // the mother workspace's root session already analyzes the same sources.
+  const referenceVeruleIndex = tasks.findIndex(
+    (task) => task.fullName === "@ykdz/reference-workspace-root#verule",
+  );
+  if (referenceVeruleIndex >= 0) {
+    if (rootVeruleCoversReferences) {
+      tasks[referenceVeruleIndex] = {
+        ...tasks[referenceVeruleIndex]!,
+        role: "quality:conditional",
+      };
+    } else {
+      diagnostics.push(
+        "Reference workspace Verule coverage requires the root quality:light verule check task",
+      );
     }
   }
 

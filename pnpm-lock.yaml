@@ -177,8 +177,11 @@ catalogs:
       specifier: 0.7.0
       version: 0.7.0
     '@boringparts/template':
-      specifier: ^0.5.0
-      version: 0.5.0
+      specifier: file:../../.scratch/packed/boringparts-template-0.5.0.tgz
+      version: file:../../.scratch/packed/boringparts-template-0.5.0.tgz
+    '@boringparts/verule':
+      specifier: 0.2.1
+      version: 0.2.1
     '@changesets/cli':
       specifier: 3.0.3
       version: 3.0.3
@@ -303,6 +306,9 @@ importers:
 
   .:
     devDependencies:
+      '@boringparts/verule':
+        specifier: 'catalog:'
+        version: 0.2.1
       '@changesets/cli':
         specifier: 'catalog:'
         version: 3.0.3
@@ -338,7 +344,7 @@ importers:
     dependencies:
       '@boringparts/template':
         specifier: 'catalog:'
-        version: 0.5.0
+        version: file:../packed/boringparts-template-0.5.0.tgz
       smol-toml:
         specifier: 'catalog:'
         version: 1.9.1
@@ -379,7 +385,7 @@ importers:
     devDependencies:
       '@boringparts/template':
         specifier: 'catalog:'
-        version: 0.5.0
+        version: file:../packed/boringparts-template-0.5.0.tgz
       '@types/node':
         specifier: catalog:node-24
         version: 24.0.15
@@ -413,9 +419,15 @@ importers:
 
   packages/tooling-config:
     devDependencies:
+      '@boringparts/verule':
+        specifier: 'catalog:'
+        version: 0.2.1
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
+      '@ykdz/reference-tooling-config':
+        specifier: workspace:*
+        version: link:../../references/tooling-config
       oxfmt:
         specifier: 'catalog:'
         version: 0.79.0
@@ -493,6 +505,9 @@ importers:
 
   references/tooling-config:
     devDependencies:
+      '@boringparts/verule':
+        specifier: 'catalog:'
+        version: 0.2.1
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
@@ -894,6 +909,9 @@ importers:
 
   references/workspace-root:
     devDependencies:
+      '@boringparts/verule':
+        specifier: 'catalog:'
+        version: 0.2.1
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
@@ -995,9 +1013,15 @@ packages:
     resolution: {integrity: sha512-ZOvdqHGKY0DHIigEOhqswWxma+Fz7fowsIg4ci4mF1Ier6NmWbVpGDATtPfPbMs75wQukejml/zCCX2ujxhFRg==}
     engines: {node: '>=24.0.0'}
 
-  '@boringparts/template@0.5.0':
-    resolution: {integrity: sha512-gqzOKZHOEWJ9mSMh0yd+cnc35UGhuEED9n5+YMMOXhTd1HNST4xShP0R/i/mTUzdimN9heV7ivpKK+lk04qZ6Q==}
+  '@boringparts/template@file:../packed/boringparts-template-0.5.0.tgz':
+    resolution: {integrity: sha512-nMpoHSH/yI/7Z8+m6YZN1EaCEaXoUs2ZPToeP/YrptKc/ScNsT/28KVUNZKzN6UDl6RegzvZrLd2RVwWro0IYw==, tarball: file:../packed/boringparts-template-0.5.0.tgz}
+    version: 0.5.0
     engines: {node: '>=24.0.0'}
+
+  '@boringparts/verule@0.2.1':
+    resolution: {integrity: sha512-cmBHDmTBOdJpTZDncods0VOzW+3Imf80YQQ8iYsO9WJ1JTN8Exh8lWtKev1vb6ZdSJ/jz8yK9pTcmSOyPsvt+g==}
+    engines: {node: '>=24.0.0'}
+    hasBin: true
 
   '@brillout/import@0.2.6':
     resolution: {integrity: sha512-1GUTmADc8trUC1YSW2lp9r6PmwluMoEyHajnE1kxVdbKGD0wJOlq/DvTWMUqLtBDCnQR+n//qgMtz6HwA/lotA==}
@@ -3350,6 +3374,10 @@ packages:
     engines: {node: '>=16.20.0'}
     hasBin: true
 
+  tssae@0.2.1:
+    resolution: {integrity: sha512-+bfq4V0iS5FXB1RIl0ckL//S8bX+2zx/tFVGkJiMBCX5UqSBBskO6EvdTeK0cSpYSCklfb5Nfxy3Lh0mJdHPUg==}
+    engines: {node: '>=24.0.0'}
+
   turbo@2.11.13:
     resolution: {integrity: sha512-2EZ8StW6tqaj71HGF60oUOmJrPQHidmZ5dcwv2VORofya9JthVrfZhxbzRMx/QxjPwYi754i2h5RFsZSDzpnaQ==}
     hasBin: true
@@ -3667,9 +3695,15 @@ snapshots:
     dependencies:
       '@standard-schema/spec': 1.1.0
 
-  '@boringparts/template@0.5.0':
+  '@boringparts/template@file:../packed/boringparts-template-0.5.0.tgz':
     dependencies:
       yaml: 2.9.1
+
+  '@boringparts/verule@0.2.1':
+    dependencies:
+      '@boringparts/cli-contract': 0.7.0
+      tssae: 0.2.1
+      zod: 4.6.7
 
   '@brillout/import@0.2.6': {}
 
@@ -5262,6 +5296,8 @@ snapshots:
       '@tsrs/linux-x64-musl': 7.1.0-beta.tsrs4
       '@tsrs/win32-arm64': 7.1.0-beta.tsrs4
       '@tsrs/win32-x64': 7.1.0-beta.tsrs4
+
+  tssae@0.2.1: {}
 
   turbo@2.11.13:
     optionalDependencies:
