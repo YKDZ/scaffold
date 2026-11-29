@@ -3,7 +3,8 @@
   "version": "0.0.0",
   "private": true,
   "files": [
-    "dist"
+    "dist",
+    "tssae.summaries.json"
   ],
   "type": "module",
   "imports": {
@@ -57,7 +58,8 @@
     "typecheck": "tsc --build --noEmit --pretty false"
   },
   "dependencies": {
-    "drizzle-orm": "catalog:"
+    "drizzle-orm": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:",
@@ -66,5 +68,6 @@
     "oxlint": "catalog:",
     "tsrs": "catalog:",
     "typescript-7": "catalog:"
-  }
+  },
+  "tssaeSummaries": "./tssae.summaries.json"
 }

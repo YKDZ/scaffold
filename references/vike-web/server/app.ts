@@ -3,14 +3,23 @@ import { Hono } from "hono";
 import { Telefunc } from "telefunc/node";
 
 import { api } from "#/server/api";
-import { assertDatabaseReady, createDatabase } from "#/server/database";
+import {
+  assertDatabaseReady,
+  closeDatabase,
+  createDatabase,
+} from "#/server/database";
 
 const telefunc = new Telefunc();
 
 export function createApp() {
+  let db: ReturnType<typeof createDatabase> | undefined;
   try {
-    assertDatabaseReady(createDatabase());
+    db = createDatabase();
+    assertDatabaseReady(db);
   } catch (error) {
+    if (db) {
+      closeDatabase(db);
+    }
     console.error(error);
     process.exit(1);
   }
@@ -26,9 +35,7 @@ export function createApp() {
   app.all("/_telefunc", async (c) => {
     const response = await telefunc.serve({
       request: c.req.raw,
-      context: {
-        db: createDatabase(),
-      },
+      context: { db },
     });
 
     return response ?? c.notFound();

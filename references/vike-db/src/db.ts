@@ -10,9 +10,23 @@ import { databaseStorageTarget } from "#db/storage";
 const relations = defineRelations(schema);
 export type Database = ReturnType<typeof createDatabase>;
 
-/** Opens a Drizzle SQLite connection, creating the parent directory for `databaseFile` if needed. */
+/**
+ * Opens a Drizzle SQLite connection, creating the parent directory for `databaseFile` if needed.
+ * Use `using` or call `closeDatabase` when a short-lived caller finishes with the connection.
+ */
 export function createDatabase(databaseFile = databaseStorageTarget()) {
-  const file = databaseFile;
-  mkdirSync(path.dirname(file), { recursive: true });
-  return drizzle(file, { relations });
+  mkdirSync(path.dirname(databaseFile), { recursive: true });
+  const db = drizzle(databaseFile, { relations });
+  return Object.assign(db, {
+    [Symbol.dispose]() {
+      closeDatabase(db);
+    },
+  });
+}
+
+/** Closes the underlying SQLite connection. Repeated calls are safe. */
+export function closeDatabase(db: {
+  $client: import("node:sqlite").DatabaseSync;
+}): void {
+  db.$client[Symbol.dispose]();
 }
