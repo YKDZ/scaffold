@@ -10,7 +10,9 @@
     "./oxlint": "./oxlint.config.ts",
     "./verule": "./verule.ts",
     "./rules/cli-stdio-purity": "./rules/cli-stdio-purity.ts",
-    "./rules/package-fs-boundary": "./rules/package-fs-boundary.ts"
+    "./rules/drizzle-row-projection": "./rules/drizzle-row-projection.ts",
+    "./rules/package-fs-boundary": "./rules/package-fs-boundary.ts",
+    "./rules/vike-server-invariants": "./rules/vike-server-invariants.ts"
   },
   "scripts": {
     "format:check": "oxfmt --list-different .",
