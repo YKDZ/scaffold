@@ -1,6 +1,7 @@
 import {
   defineRule,
   type DiagnosticLocation,
+  type RuleContext,
   type SyntaxRef,
 } from "@boringparts/verule";
 
@@ -38,11 +39,40 @@ function isGlobalOutput(
 ): boolean {
   const file = declaration?.file ?? "";
   return (
-    consoleDeclaration.test(file) ||
+    (name !== null &&
+      consoleOperations.has(name) &&
+      consoleDeclaration.test(file)) ||
     (name !== null &&
       processOperations.has(name) &&
       processDeclaration.test(file))
   );
+}
+
+function isGlobalConsole(
+  declaration:
+    | { name: string | null; location: DiagnosticLocation | null }
+    | undefined,
+) {
+  return (
+    declaration?.name === "console" &&
+    /(?:^|\/)@types\/node\/(?:web-globals\/console|console|globals)\.d\.ts$/u.test(
+      declaration.location?.file ?? "",
+    )
+  );
+}
+
+async function globalConsoleSources(ctx: RuleContext) {
+  const nodes = await ctx.findSyntax({
+    kinds: ["Identifier", "PropertyAccessExpression"],
+    textIncludes: ["console"],
+  });
+  const declarations = await ctx.resolveDeclarations(
+    nodes.map(({ ref }) => ref),
+    { select: { name: true, location: true } },
+  );
+  return nodes
+    .filter((_, index) => isGlobalConsole(declarations[index]))
+    .map(({ ref }) => ref);
 }
 
 export const cliStdioPurity = defineRule({
@@ -51,7 +81,7 @@ export const cliStdioPurity = defineRule({
     "Keep command execution independent of global standard output and process exit.",
   async run(ctx) {
     const entries = await ctx.findSyntax({
-      kinds: ["FunctionDeclaration", "VariableStatement"],
+      kinds: ["FunctionDeclaration", "VariableStatement", "ExportSpecifier"],
       textIncludes: ["runCli"],
     });
     const roots: SyntaxRef[] = [];
@@ -75,6 +105,22 @@ export const cliStdioPurity = defineRule({
           roots.push(initializer);
         }
       }
+    }
+    const publicExports = entries.filter(
+      ({ kind, text }) =>
+        kind === "ExportSpecifier" && /(?:^|\bas\s+)runCli$/u.test(text.trim()),
+    );
+    for (const binding of await ctx.resolveDeclarations(
+      publicExports.map(({ ref }) => ref),
+      {
+        select: { syntax: true },
+      },
+    )) {
+      if (!binding.syntax) continue;
+      const [target] = await ctx.syntaxOf([binding.syntax], {
+        select: { kind: true, initializer: true },
+      });
+      roots.push(target?.initializer ?? binding.syntax);
     }
     if (roots.length === 0) {
       return;
@@ -173,13 +219,39 @@ export const cliStdioPurity = defineRule({
       { select: { name: true, location: true } },
     );
     const allDeclarations = [...declarations, ...otherDeclarations];
-    const outputSites = [...sites, ...otherSites].filter((_, index) => {
+    const outputSites = [];
+    let consoleSources: Promise<readonly SyntaxRef[]> | undefined;
+    for (const [index, site] of [...sites, ...otherSites].entries()) {
       const declaration = allDeclarations[index];
-      return (
-        declaration !== undefined &&
-        isGlobalOutput(declaration.name, declaration.location)
-      );
-    });
+      if (
+        !declaration ||
+        !isGlobalOutput(declaration.name, declaration.location)
+      )
+        continue;
+      if (consoleDeclaration.test(declaration.location?.file ?? "")) {
+        const [member] = await ctx.syntaxOf([site.target], {
+          select: { expression: true },
+        });
+        if (member?.expression) {
+          const [receiver] = await ctx.resolveDeclarations(
+            [member.expression],
+            { select: { name: true, location: true } },
+          );
+          if (!isGlobalConsole(receiver)) {
+            consoleSources ??= globalConsoleSources(ctx);
+            const from = await consoleSources;
+            if (from.length === 0) continue;
+            const propagation = await ctx.valuePropagation({
+              from,
+              to: member.expression,
+            });
+            if (!propagation.results.some(({ status }) => status === "proved"))
+              continue;
+          }
+        }
+      }
+      outputSites.push(site);
+    }
     const reported = new Set<string>();
     for (const { location } of outputSites) {
       const key = `${location.file}:${location.start}`;

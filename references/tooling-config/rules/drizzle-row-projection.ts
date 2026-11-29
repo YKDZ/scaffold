@@ -80,6 +80,67 @@ async function isDrizzleSelect(
   return member?.location?.file.includes("/node_modules/drizzle-orm/") ?? false;
 }
 
+async function selectFromChain(ctx: RuleContext, expression: SyntaxRef) {
+  let property: SyntaxRef | null = expression;
+  while (property) {
+    const current: SyntaxRef = property;
+    const [access] = await ctx.syntaxOf([current], {
+      select: { expression: true, name: true },
+    });
+    if (!access?.expression || !access.name) return undefined;
+    const [receiver, name] = await ctx.syntaxOf(
+      [access.expression, access.name],
+      {
+        select: { expression: true, arguments: true, text: true, kind: true },
+      },
+    );
+    if (receiver?.kind !== "CallExpression" || !receiver.expression)
+      return undefined;
+    if (name?.text === "from") return receiver;
+    property = receiver.expression;
+  }
+  return undefined;
+}
+
+async function mappedSelection(ctx: RuleContext, selection: SyntaxRef) {
+  const [selected] = await ctx.syntaxOf([selection], {
+    select: { text: true, kind: true, location: true },
+  });
+  if (selected?.kind !== "Identifier") return selected?.text;
+  const [binding] = await ctx.resolveDeclarations([selection], {
+    select: { syntax: true, kind: true },
+  });
+  if (!binding?.syntax || binding.kind !== "VariableDeclaration")
+    return selected.text;
+  const [declaration] = await ctx.syntaxOf([binding.syntax], {
+    select: { initializer: true, location: true },
+  });
+  if (
+    !declaration?.initializer ||
+    !declaration.location ||
+    !selected.location ||
+    !selected.text
+  )
+    return selected.text;
+  const { file, start } = declaration.location;
+  if (selected.location.file !== file || start >= selected.location.start)
+    return selected.text;
+
+  // Cross-project value queries cannot follow a foreign module's variables. Only accept a
+  // private const used exactly here, so no other site can reassign, mutate, or export it.
+  const source = ctx.readAdditionalInput(file);
+  const before = Buffer.from(source).subarray(0, start).toString();
+  const privateConst = /(?:^|\n)[ \t]*const[ \t]+$/u.test(before);
+  const occurrences = source
+    .match(/[$_\p{ID_Start}][$_\p{ID_Continue}]*/gu)
+    ?.filter((name) => name === selected.text);
+  if (!privateConst || occurrences?.length !== 2) return selected.text;
+  const [initializer] = await ctx.syntaxOf([declaration.initializer], {
+    select: { text: true },
+  });
+  return initializer?.text;
+}
+
 async function mappedProjections(
   ctx: RuleContext,
   validationSites: readonly DiagnosticLocation[],
@@ -156,19 +217,8 @@ async function mappedProjections(
 
     // The extractor scans the active compiler project. For declaration-mapped bodies, the
     // consumer still has call handles and a typed Drizzle argument, but no foreign AST index.
-    const [access] = await ctx.syntaxOf([expression], {
-      select: { expression: true, name: true },
-    });
-    if (!access?.expression || !access.name) continue;
-    const [start, from] = await ctx.syntaxOf([access.expression, access.name], {
-      select: { expression: true, arguments: true, text: true, kind: true },
-    });
-    if (
-      from?.text !== "from" ||
-      start?.kind !== "CallExpression" ||
-      !start.expression
-    )
-      continue;
+    const start = await selectFromChain(ctx, expression);
+    if (!start?.expression) continue;
     const [select] = await ctx.syntaxOf([start.expression], {
       select: { expression: true, name: true },
     });
@@ -207,13 +257,13 @@ async function mappedProjections(
 
     const selection =
       start.arguments[method.text === "selectDistinctOn" ? 1 : 0];
-    const [selected] = selection
-      ? await ctx.syntaxOf([selection], { select: { text: true } })
-      : [];
+    const selected = selection
+      ? await mappedSelection(ctx, selection)
+      : undefined;
     const fields: string[] = [];
-    const literal = /^\{([\s\S]*)\}$/u.exec(selected?.text?.trim() ?? "");
+    const literal = /^\{([\s\S]*)\}$/u.exec(selected?.trim() ?? "");
     // Only exact flat columns are recoverable here. A computed key, spread, nested value,
-    // or a selection variable can supply fields the caller's project cannot establish.
+    // or an unresolved selection variable can supply additional fields.
     const entries = (literal?.[1] ?? "")
       .split(",")
       .map((field) => field.trim())

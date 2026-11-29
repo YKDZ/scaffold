@@ -94,6 +94,39 @@ async function parameterArguments(
   );
 }
 
+async function returnedPath(
+  ctx: RuleContext,
+  call: SyntaxRef,
+  visiting: ReadonlySet<string>,
+): Promise<StaticPath | undefined> {
+  const [resolved] = await ctx.resolveImplementations([call]);
+  const implementation =
+    resolved?.status === "resolved" ? resolved.implementation : undefined;
+  if (!implementation || !ctx.project.sourceFiles.includes(implementation.file))
+    return undefined;
+  const [body] = await ctx.syntaxOf([implementation.declaration], {
+    select: { body: true },
+  });
+  if (!body?.body) return undefined;
+  const [node] = await ctx.syntaxOf([body.body], {
+    select: { kind: true, location: true },
+  });
+  if (node?.kind !== "Block") return staticPath(ctx, body.body, visiting);
+  if (!node.location) return undefined;
+  const returns = await ctx.findSyntax({
+    kinds: ["ReturnStatement"],
+    range: node.location,
+  });
+  if (returns.length !== 1) return undefined;
+  const [returned] = await ctx.syntaxOf(
+    returns.map(({ ref }) => ref),
+    { select: { expression: true } },
+  );
+  return returned?.expression
+    ? staticPath(ctx, returned.expression, visiting)
+    : undefined;
+}
+
 async function staticPath(
   ctx: RuleContext,
   target: SyntaxRef,
@@ -201,7 +234,9 @@ async function staticPath(
     urlDeclaration.test(api) ||
     (name === "URL" && api === "bundled:/libs/lib.dom.d.ts");
   if (!pathDeclaration.test(api) && !knownUrl) {
-    return undefined;
+    return node.kind === "CallExpression"
+      ? returnedPath(ctx, target, next)
+      : undefined;
   }
   const paths = await Promise.all(
     node.arguments.map((argument) => staticPath(ctx, argument, next)),

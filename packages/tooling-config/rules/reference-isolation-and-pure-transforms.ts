@@ -109,7 +109,7 @@ async function referenceImportCandidates(
   );
   const candidates = new Set<string>();
   for (const { text, location } of [...references, ...imports]) {
-    const literals = [...text.matchAll(/["']((?:\\.|[^"'\\])*)["']/gu)];
+    const literals = [...text.matchAll(/["'`]((?:\\.|[^"'`\\])*)["'`]/gu)];
     if (
       literals.some(
         ([, specifier]) =>
