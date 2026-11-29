@@ -77,6 +77,7 @@ export function createToolingConfigTransform(
     if (!hasVike) {
       delete manifest.devDependencies["@tssae/drizzle"];
       delete manifest.devDependencies["@tssae/zod"];
+      delete manifest.devDependencies.typescript;
     }
     projected.set("package.json", {
       ...manifestEntry,

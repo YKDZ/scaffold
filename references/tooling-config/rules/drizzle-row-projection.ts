@@ -14,6 +14,7 @@ import {
   type QueryRowRelationInfo,
 } from "@tssae/drizzle";
 import { extractZodInputFields } from "@tssae/zod";
+import ts from "typescript";
 
 function rowShape(
   columns: readonly string[],
@@ -102,43 +103,141 @@ async function selectFromChain(ctx: RuleContext, expression: SyntaxRef) {
   return undefined;
 }
 
+function mappedColumnShape(
+  selection: ts.ObjectLiteralExpression | undefined,
+): ObjectFieldShape {
+  const fields: string[] = [];
+  let hasDynamicFields = selection === undefined;
+  for (const member of selection?.properties ?? []) {
+    if (
+      (ts.isPropertyAssignment(member) ||
+        ts.isShorthandPropertyAssignment(member)) &&
+      (ts.isIdentifier(member.name) ||
+        ts.isStringLiteral(member.name) ||
+        ts.isNumericLiteral(member.name))
+    ) {
+      fields.push(member.name.text);
+    } else {
+      hasDynamicFields = true;
+    }
+  }
+  return { fields, hasDynamicFields };
+}
+
+function fileOffset(file: ts.SourceFile, offset: number) {
+  return Buffer.from(file.text).subarray(0, offset).toString().length;
+}
+
+function isReadOnlyColumnUse(identifier: ts.Identifier) {
+  const parent = identifier.parent;
+  // The selection object itself is not exposed by reading one of its properties.
+  if (ts.isPropertyAccessExpression(parent) && parent.name === identifier)
+    return true;
+  if (
+    !ts.isPropertyAccessExpression(parent) &&
+    !ts.isElementAccessExpression(parent)
+  )
+    return false;
+  if (parent.expression !== identifier) return false;
+  let value: ts.Node = parent;
+  for (let owner = value.parent; owner; value = owner, owner = value.parent) {
+    if (
+      ts.isDeleteExpression(owner) ||
+      (ts.isCallExpression(owner) && owner.expression === value) ||
+      (ts.isTaggedTemplateExpression(owner) && owner.tag === value) ||
+      ((ts.isPrefixUnaryExpression(owner) ||
+        ts.isPostfixUnaryExpression(owner)) &&
+        (owner.operator === ts.SyntaxKind.PlusPlusToken ||
+          owner.operator === ts.SyntaxKind.MinusMinusToken)) ||
+      (ts.isBinaryExpression(owner) &&
+        owner.left === value &&
+        owner.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+        owner.operatorToken.kind <= ts.SyntaxKind.LastAssignment) ||
+      ((ts.isForOfStatement(owner) || ts.isForInStatement(owner)) &&
+        owner.initializer === value)
+    )
+      return false;
+    if (ts.isStatement(owner)) break;
+  }
+  return true;
+}
+
+function selectionLiteral(
+  file: ts.SourceFile,
+  location: DiagnosticLocation,
+  declaration: DiagnosticLocation | null,
+  readSites: readonly DiagnosticLocation[],
+) {
+  const start = fileOffset(file, declaration?.start ?? location.start);
+  let selected: ts.ObjectLiteralExpression | undefined;
+  let binding: ts.VariableDeclaration | undefined;
+  function find(node: ts.Node) {
+    if (node.end < start || node.getStart(file) > start) return;
+    if (node.getStart(file) === start) {
+      if (!declaration && ts.isObjectLiteralExpression(node)) selected = node;
+      if (declaration && ts.isVariableDeclaration(node)) binding = node;
+    }
+    ts.forEachChild(node, find);
+  }
+  find(file);
+  if (!binding) return selected;
+
+  const { initializer, name, parent } = binding;
+  if (
+    !initializer ||
+    !ts.isObjectLiteralExpression(initializer) ||
+    !ts.isIdentifier(name) ||
+    !ts.isVariableDeclarationList(parent) ||
+    (parent.flags & ts.NodeFlags.Const) === 0 ||
+    !ts.isVariableStatement(parent.parent) ||
+    parent.parent.parent !== file ||
+    parent.parent.modifiers?.some(
+      (modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword,
+    )
+  )
+    return undefined;
+
+  // The engine resolves declaration identity in mapped code, but its cross-project
+  // value graph cannot enumerate alias uses. Inspect the resolved source file for
+  // mutations and escapes. Any ambiguous same-name use leaves the shape dynamic.
+  const reads = new Set(readSites.map((site) => fileOffset(file, site.start)));
+  const bindingName = name.text;
+  let stable = true;
+  function confirm(node: ts.Node) {
+    if (!stable) return;
+    if (
+      ts.isIdentifier(node) &&
+      node !== name &&
+      node.text === bindingName &&
+      !reads.has(node.getStart(file)) &&
+      !isReadOnlyColumnUse(node)
+    ) {
+      stable = false;
+      return;
+    }
+    ts.forEachChild(node, confirm);
+  }
+  confirm(file);
+  return stable ? initializer : undefined;
+}
+
 async function mappedSelection(ctx: RuleContext, selection: SyntaxRef) {
-  const [selected] = await ctx.syntaxOf([selection], {
-    select: { text: true, kind: true, location: true },
+  const [node] = await ctx.syntaxOf([selection], {
+    select: { location: true, kind: true },
   });
-  if (selected?.kind !== "Identifier") return selected?.text;
+  if (!node?.location) return undefined;
+  if (node.kind === "ObjectLiteralExpression")
+    return { at: node.location, declaration: null };
+  if (node.kind !== "Identifier") return undefined;
   const [binding] = await ctx.resolveDeclarations([selection], {
-    select: { syntax: true, kind: true },
-  });
-  if (!binding?.syntax || binding.kind !== "VariableDeclaration")
-    return selected.text;
-  const [declaration] = await ctx.syntaxOf([binding.syntax], {
-    select: { initializer: true, location: true },
+    select: { location: true, kind: true },
   });
   if (
-    !declaration?.initializer ||
-    !declaration.location ||
-    !selected.location ||
-    !selected.text
+    binding?.kind !== "VariableDeclaration" ||
+    binding.location?.file !== node.location.file
   )
-    return selected.text;
-  const { file, start } = declaration.location;
-  if (selected.location.file !== file || start >= selected.location.start)
-    return selected.text;
-
-  // Cross-project value queries cannot follow a foreign module's variables. Only accept a
-  // private const used exactly here, so no other site can reassign, mutate, or export it.
-  const source = ctx.readAdditionalInput(file);
-  const before = Buffer.from(source).subarray(0, start).toString();
-  const privateConst = /(?:^|\n)[ \t]*const[ \t]+$/u.test(before);
-  const occurrences = source
-    .match(/[$_\p{ID_Start}][$_\p{ID_Continue}]*/gu)
-    ?.filter((name) => name === selected.text);
-  if (!privateConst || occurrences?.length !== 2) return selected.text;
-  const [initializer] = await ctx.syntaxOf([declaration.initializer], {
-    select: { text: true },
-  });
-  return initializer?.text;
+    return undefined;
+  return { at: node.location, declaration: binding.location };
 }
 
 async function mappedProjections(
@@ -189,7 +288,11 @@ async function mappedProjections(
       ? site.arguments
       : [];
   });
-  const mapped: Projection[] = [];
+  const candidates: {
+    target: SyntaxRef;
+    location: DiagnosticLocation;
+    selection: Awaited<ReturnType<typeof mappedSelection>>;
+  }[] = [];
   const seen = new Set<string>();
   for (const call of calls) {
     const { syntax, location, expression, text } = call;
@@ -239,14 +342,14 @@ async function mappedProjections(
       includeMemberAccess: true,
     });
     const methodName = method.text;
-    const candidates = receiverFlow.results.filter(
+    const receiverPaths = receiverFlow.results.filter(
       (result) => result.status === "proved",
     );
     const verified =
-      candidates.length > 0 &&
+      receiverPaths.length > 0 &&
       (
         await Promise.all(
-          candidates.flatMap((result) =>
+          receiverPaths.flatMap((result) =>
             locals
               .filter((arg) => arg.handleId === result.from.handleId)
               .map((arg) => isDrizzleSelect(ctx, arg, methodName)),
@@ -257,25 +360,45 @@ async function mappedProjections(
 
     const selection =
       start.arguments[method.text === "selectDistinctOn" ? 1 : 0];
-    const selected = selection
-      ? await mappedSelection(ctx, selection)
-      : undefined;
-    const fields: string[] = [];
-    const literal = /^\{([\s\S]*)\}$/u.exec(selected?.trim() ?? "");
-    // Only exact flat columns are recoverable here. A computed key, spread, nested value,
-    // or an unresolved selection variable can supply additional fields.
-    const entries = (literal?.[1] ?? "")
-      .split(",")
-      .map((field) => field.trim())
-      .filter(Boolean);
-    const staticField =
-      /^([$_\p{ID_Start}][$_\p{ID_Continue}]*)(?:\s*:\s*[$_\p{ID_Start}][$_\p{ID_Continue}]*(?:\s*\.\s*[$_\p{ID_Start}][$_\p{ID_Continue}]*)*)?$/u;
-    for (const entry of entries) {
-      const key = staticField.exec(entry)?.[1];
-      if (key) fields.push(key);
+    candidates.push({
+      target: syntax,
+      location,
+      selection: selection ? await mappedSelection(ctx, selection) : undefined,
+    });
+  }
+
+  const sourceFiles = new Map<string, ts.SourceFile>();
+  const mapped: Projection[] = [];
+  for (const { target, location, selection } of candidates) {
+    let literal: ts.ObjectLiteralExpression | undefined;
+    if (selection) {
+      const { file } = selection.at;
+      let source = sourceFiles.get(file);
+      if (!source) {
+        source = ts.createSourceFile(
+          file,
+          ctx.readAdditionalInput(file),
+          ts.ScriptTarget.Latest,
+          true,
+        );
+        sourceFiles.set(file, source);
+      }
+      const reads = candidates.flatMap((candidate) => {
+        const other = candidate.selection;
+        return other?.at.file === file &&
+          other.declaration?.start === selection.declaration?.start
+          ? [other.at]
+          : [];
+      });
+      literal = selectionLiteral(
+        source,
+        selection.at,
+        selection.declaration,
+        reads,
+      );
     }
-    const dynamic = literal === null || fields.length !== entries.length;
-    if (dynamic) {
+    const shape = mappedColumnShape(literal);
+    if (shape.hasDynamicFields) {
       ctx.recordGaps(
         [
           {
@@ -289,8 +412,8 @@ async function mappedProjections(
       );
     }
     mapped.push({
-      target: syntax,
-      shape: { fields, hasDynamicFields: dynamic },
+      target,
+      shape,
       evidence: {
         kind: "source",
         message: "Declaration-mapped Drizzle row projection.",

@@ -177,7 +177,7 @@ void describe("@ykdz/presets catalog and policy isolation", () => {
         readonly catalog: Readonly<Record<string, string>>;
       };
       const hasVike = presetSpecs.some((spec) => spec === "vike-app");
-      for (const extractor of ["@tssae/drizzle", "@tssae/zod"]) {
+      for (const extractor of ["@tssae/drizzle", "@tssae/zod", "typescript"]) {
         assert.equal(
           manifest.devDependencies[extractor],
           hasVike ? "catalog:" : undefined,

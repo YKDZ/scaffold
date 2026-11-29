@@ -9,6 +9,10 @@ import {
   type SyntaxNodeResult,
   type ValuePropagationTargetResult,
 } from "@boringparts/verule";
+import {
+  extractZodInputFields,
+  type ValidatorInputFieldsResult,
+} from "@tssae/zod";
 
 const functions = [
   "FunctionDeclaration",
@@ -115,6 +119,7 @@ type Registration = {
   call: SyntaxNodeResult;
   scope: SyntaxNodeResult | undefined;
   keys: readonly string[];
+  original?: DiagnosticLocation;
 };
 
 async function checkRegistrationOrder(
@@ -272,12 +277,48 @@ async function isUsingInitializer(ctx: RuleContext, call: SyntaxNodeResult) {
   );
 }
 
+async function explicitExits(ctx: RuleContext, scope: SyntaxNodeResult) {
+  const nodes = await ctx.findSyntax({ range: scope.location });
+  const nested = nodes.filter(
+    (node) =>
+      node.ref.handleId !== scope.ref.handleId &&
+      functions.some((kind) => kind === node.kind),
+  );
+  const catches = nodes.filter((node) => node.kind === "CatchClause");
+  const tryBlocks = nodes
+    .filter(
+      (node) =>
+        node.kind === "TryStatement" &&
+        catches.some((clause) => contains(node.location, clause.location)),
+    )
+    .flatMap((statement) =>
+      nodes
+        .filter(
+          (node) =>
+            node.kind === "Block" &&
+            contains(statement.location, node.location),
+        )
+        .slice(0, 1),
+    );
+  return nodes.filter(
+    (node) =>
+      (node.kind === "ReturnStatement" ||
+        (node.kind === "ThrowStatement" &&
+          !tryBlocks.some((block) =>
+            contains(block.location, node.location),
+          ))) &&
+      !nested.some((fn) => contains(fn.location, node.location)),
+  );
+}
+
 async function applicationReturns(
   ctx: RuleContext,
   allocation: SyntaxNodeResult,
   scope: SyntaxNodeResult,
   registrations: readonly Registration[],
   localRoutes: readonly Registration[],
+  exits: readonly SyntaxNodeResult[],
+  branches: readonly BranchEdgeInfo[],
 ) {
   const mounted = registrations.filter(
     (registration) =>
@@ -285,23 +326,7 @@ async function applicationReturns(
   );
   const held = new Set<string>();
   if (mounted.length === 0) return held;
-  const scopes = await ctx.findSyntax({
-    range: scope.location,
-    kinds: functions,
-  });
-  const returns = (
-    await ctx.findSyntax({
-      range: scope.location,
-      kinds: ["ReturnStatement"],
-    })
-  ).filter(
-    (ret) =>
-      !scopes.some(
-        (other) =>
-          other.ref.handleId !== scope.ref.handleId &&
-          contains(other.location, ret.location),
-      ),
-  );
+  const returns = exits.filter((exit) => exit.kind === "ReturnStatement");
   for (const route of localRoutes) {
     if (
       route.scope !== scope ||
@@ -341,7 +366,13 @@ async function applicationReturns(
       )
         continue;
       for (const ret of returns) {
-        if (ret.location.start < route.call.location.end) continue;
+        const target = { syntax: ret.ref, location: ret.location };
+        const registration = {
+          syntax: route.call.ref,
+          location: route.call.location,
+        };
+        if (!(await reachesBefore(ctx, scope, registration, target, branches)))
+          continue;
         const [value] = await ctx.syntaxOf([ret.ref], {
           select: { expression: true },
         });
@@ -383,13 +414,6 @@ async function checkCleanup(
     );
     return;
   }
-  const held = await applicationReturns(
-    ctx,
-    call,
-    scope,
-    registrations,
-    localRoutes,
-  );
   const [analysis] = await ctx.instanceCleanup({
     scopes: [scope.ref],
     targets: [instance.ref],
@@ -400,42 +424,25 @@ async function checkCleanup(
     cleanup?.implicitExceptions.status !== "disproved"
   )
     return;
+  const [control] = await ctx.listBranches([scope.ref]);
+  const branches = control?.branches ?? [];
+  const exits = await explicitExits(ctx, scope);
+  const held = await applicationReturns(
+    ctx,
+    call,
+    scope,
+    registrations,
+    localRoutes,
+    exits,
+    branches,
+  );
   if (held.size > 0) {
-    const [branches] = await ctx.listBranches([scope.ref]);
-    const nestedFunctions = await ctx.findSyntax({
-      range: scope.location,
-      kinds: functions,
-    });
-    const returns = (
-      await ctx.findSyntax({
-        range: scope.location,
-        kinds: ["ReturnStatement"],
-      })
-    ).filter(
-      (ret) =>
-        !held.has(ret.ref.handleId) &&
-        ret.location.start >= call.location.end &&
-        !nestedFunctions.some(
-          (nested) =>
-            nested.ref.handleId !== scope.ref.handleId &&
-            contains(nested.location, ret.location),
-        ),
-    );
+    const untransferred = exits.filter((exit) => !held.has(exit.ref.handleId));
     const allocation = { syntax: call.ref, location: call.location };
     const unclosed = [];
-    for (const ret of returns) {
-      const target = { syntax: ret.ref, location: ret.location };
-      if (
-        !branches ||
-        branches.gaps.length > 0 ||
-        !(await reachesBefore(
-          ctx,
-          scope,
-          allocation,
-          target,
-          branches.branches,
-        ))
-      )
+    for (const exit of untransferred) {
+      const target = { syntax: exit.ref, location: exit.location };
+      if (!(await reachesBefore(ctx, scope, allocation, target, branches)))
         continue;
       const closed = await Promise.all(
         cleanup.cleanupSites.map((site) =>
@@ -444,11 +451,11 @@ async function checkCleanup(
             scope,
             { syntax: site.syntax, location: site.location },
             target,
-            branches.branches,
+            branches,
           ),
         ),
       );
-      if (!closed.some(Boolean)) unclosed.push(ret);
+      if (!closed.some(Boolean)) unclosed.push(exit);
     }
     if (unclosed.length === 0) return;
   }
@@ -626,7 +633,8 @@ async function zodValidations(ctx: RuleContext, calls: readonly CallSite[]) {
       select: { text: true },
     });
     const method = member?.text;
-    if (method !== "parse" && method !== "safeParse") continue;
+    if (method !== "parse" && method !== "parseAsync" && method !== "safeParse")
+      continue;
     if (await hasLibraryMethod(ctx, callee.expression, method, "zod"))
       result.push({ site, input, method });
   }
@@ -659,7 +667,11 @@ async function successfulZodGuard(
   );
 }
 
-type CallableScope = { ref: SyntaxRef; location: DiagnosticLocation };
+type CallableScope = {
+  ref: SyntaxRef;
+  location: DiagnosticLocation;
+  async?: boolean;
+};
 type CallStep = { scope: CallableScope; site: CallSite };
 
 async function callPaths(
@@ -675,7 +687,7 @@ async function callPaths(
       result.status === "resolved" ? [result.implementation.declaration] : [],
     ),
     {
-      select: { body: true, location: true },
+      select: { body: true, location: true, text: true },
     },
   );
   const mapped = new Map<string, CallableScope>();
@@ -690,6 +702,9 @@ async function callPaths(
       mapped.set(call.syntax.handleId, {
         ref: declaration.syntax,
         location: declaration.location,
+        async: /^\s*(?:export\s+(?:default\s+)?)?async\b/u.test(
+          declaration.text ?? "",
+        ),
       });
     }
   }
@@ -713,19 +728,18 @@ async function callPaths(
   return paths;
 }
 
-async function checkHelperRouteOrder(
+async function scopedRegistrationEvents(
   ctx: RuleContext,
-  registration: Registration,
+  scope: SyntaxNodeResult,
   registrations: readonly Registration[],
   routes: readonly Registration[],
   calls: readonly SyntaxNodeResult[],
 ) {
-  const { scope, keys } = registration;
-  if (!scope || keys.length !== 1) return;
-  const otherScopes = routes.filter(
-    (route) => route.scope && route.scope !== scope,
-  );
-  if (otherScopes.length === 0) return;
+  const scoped = [
+    registrations.filter((event) => event.scope === scope),
+    routes.filter((event) => event.scope === scope),
+  ];
+  if (scoped.every((events) => events.length === 0)) return scoped;
   const paths = await callPaths(
     ctx,
     scope,
@@ -737,43 +751,142 @@ async function checkHelperRouteOrder(
     })),
   );
   const callsByHandle = new Map(calls.map((call) => [call.ref.handleId, call]));
-  for (const route of otherScopes) {
-    const receiver = await receiverOf(ctx, route.call.expression);
-    if (!receiver) continue;
-    for (const path of paths.get(route.call.ref.handleId) ?? []) {
-      const anchor = path[0]?.site;
-      if (!anchor || path.length < 2) continue;
-      const inner = path.at(-1);
-      if (!inner) continue;
-      const [reachable] = await ctx.branchCoverage({
-        function: inner.scope.ref,
-        branches: [],
-        targets: [inner.site.syntax],
-      });
-      if (reachable?.status !== "disproved" || !reachable.targetReachable)
-        continue;
-      const call = callsByHandle.get(anchor.syntax.handleId);
-      if (!call) continue;
-      for (const argument of anchor.arguments) {
-        const identities = await instanceKeys(ctx, argument);
-        if (identities.length !== 1 || identities[0] !== keys[0]) continue;
-        if (!proved((await flows(ctx, argument, [receiver]))[0])) continue;
-        await checkRegistrationOrder(
-          ctx,
-          registrations,
-          { call, scope, keys },
-          route.call.location,
-        );
-        break;
+  for (const [kind, events] of [registrations, routes].entries()) {
+    const destination = scoped[kind];
+    if (!destination) continue;
+    for (const event of events) {
+      if (!event.scope || event.scope === scope) continue;
+      const receiver =
+        kind === 0
+          ? event.call.arguments?.[0]
+          : await receiverOf(ctx, event.call.expression);
+      if (!receiver) continue;
+      for (const path of paths.get(event.call.ref.handleId) ?? []) {
+        const anchor = path[0]?.site;
+        if (
+          !anchor ||
+          path.length < 2 ||
+          !(await runsSynchronously(ctx, path.slice(1)))
+        )
+          continue;
+        const call = callsByHandle.get(anchor.syntax.handleId);
+        if (!call) continue;
+        for (const argument of anchor.arguments) {
+          const keys = await instanceKeys(ctx, argument);
+          if (
+            keys.length !== 1 ||
+            !proved((await flows(ctx, argument, [receiver]))[0])
+          )
+            continue;
+          destination.push({
+            call,
+            scope,
+            keys,
+            original: event.call.location,
+          });
+          break;
+        }
       }
     }
   }
+  return scoped;
+}
+
+async function runsSynchronously(ctx: RuleContext, path: readonly CallStep[]) {
+  for (const step of path) {
+    if (step.scope.async) return false;
+    const [analysis] = await ctx.listBranches([step.scope.ref]);
+    if (!analysis || analysis.gaps.length > 0) return false;
+    const [coverage] = await ctx.branchCoverage({
+      function: step.scope.ref,
+      branches: analysis.branches.map(({ ref }) => ref),
+      targets: [step.site.syntax],
+    });
+    if (coverage?.status !== "disproved" || !coverage.targetReachable)
+      return false;
+  }
+  return true;
+}
+
+function awaitedByCaller(site: CallSite, syntax: readonly SyntaxNodeResult[]) {
+  return syntax.some(
+    (node) =>
+      node.kind === "AwaitExpression" &&
+      node.expression?.handleId === site.syntax.handleId,
+  );
+}
+
+async function objectValidatorFields(
+  ctx: RuleContext,
+  validation: Validation,
+  extracted: ValidatorInputFieldsResult | undefined,
+) {
+  if (extracted && !extracted.hasDynamicFields)
+    return new Set(Object.keys(extracted.fields));
+  const receiver = await receiverOf(ctx, validation.site.expression);
+  if (!receiver) return undefined;
+  const [type] = await ctx.typeAt([receiver]);
+  if (!type || !/\bZodObject</u.test(type.typeText)) return undefined;
+  const [object] = await ctx.projectTypes([type.ref], {
+    select: { typeArguments: true },
+  });
+  const shape = object?.typeArguments[0];
+  if (!shape) return undefined;
+  const [details] = await ctx.projectTypes([shape], {
+    select: { properties: true, typeText: true },
+  });
+  // A schema can have a statically known object shape even when a field's imported
+  // validator cannot be resolved by the extractor in this compiler project.
+  if (
+    !details ||
+    details.gaps.length > 0 ||
+    !details.typeText.startsWith("{") ||
+    details.typeText.includes("[")
+  )
+    return undefined;
+  return new Set(details.properties.map(({ name }) => name));
+}
+
+async function validationCoversFields(
+  ctx: RuleContext,
+  written: readonly string[],
+  parsed: readonly string[],
+  fields: ReadonlySet<string> | undefined,
+  value: SyntaxRef,
+): Promise<boolean | undefined> {
+  if (!parsed.every((field, index) => written[index] === field)) return false;
+  const relative = written.slice(parsed.length);
+  if (relative.length > 0) {
+    const [field] = relative;
+    if (!field || !fields) return undefined;
+    if (!fields.has(field)) return false;
+    return relative.length === 1 ? true : undefined;
+  }
+
+  const [type] = await ctx.typeAt([value]);
+  if (!type) return undefined;
+  if (
+    /^(?:string|number|boolean|bigint|symbol|null|undefined)$/u.test(
+      type.typeText,
+    ) ||
+    type.isLiteral
+  )
+    return true;
+  if (!fields || type.typeText === "unknown" || type.typeText === "any")
+    return undefined;
+  const [object] = await ctx.projectTypes([type.ref], {
+    select: { properties: true },
+  });
+  if (!object || object.gaps.length > 0 || object.properties.length === 0)
+    return undefined;
+  return object.properties.every(({ name }) => fields.has(name));
 }
 
 async function validationBeforeWrite(
   ctx: RuleContext,
   validation: readonly CallStep[],
   write: readonly CallStep[],
+  syntax: readonly SyntaxNodeResult[],
 ) {
   const divergence = validation.findIndex(
     ({ site }, index) =>
@@ -790,7 +903,16 @@ async function validationBeforeWrite(
     return false;
 
   // A validator reached through a helper is guaranteed only if the helper always invokes it.
-  for (const { scope, site } of validation.slice(divergence + 1)) {
+  for (let index = divergence + 1; index < validation.length; index += 1) {
+    const step = validation[index];
+    const caller = validation[index - 1];
+    if (
+      !step ||
+      !caller ||
+      (step.scope.async && !awaitedByCaller(caller.site, syntax))
+    )
+      return false;
+    const { scope, site } = step;
     const [branches] = await ctx.listBranches([scope.ref]);
     if (!branches || branches.gaps.length > 0) return false;
     const [coverage] = await ctx.branchCoverage({
@@ -830,21 +952,25 @@ async function reachesBefore(
   });
   if (withoutBranch?.status === "disproved" && withoutBranch.targetReachable)
     return true;
+  if (withoutBranch?.status !== "proved" || !withoutBranch.targetReachable)
+    return false;
+  let matched = false;
   for (const branch of branches) {
-    const [validationCoverage, targetCoverage] = await ctx.branchCoverage({
+    const [candidateCoverage, targetCoverage] = await ctx.branchCoverage({
       function: entry.ref,
       branches: [branch.ref],
       targets: [candidate.syntax, target.syntax],
     });
     if (
-      validationCoverage?.status === "proved" &&
-      validationCoverage.targetReachable &&
-      targetCoverage?.status === "proved" &&
-      targetCoverage.targetReachable
+      candidateCoverage?.status !== "proved" ||
+      !candidateCoverage.targetReachable
     )
-      return true;
+      continue;
+    if (targetCoverage?.status !== "proved" || !targetCoverage.targetReachable)
+      return false;
+    matched = true;
   }
-  return false;
+  return matched;
 }
 
 async function successfulTypeGuard(
@@ -907,9 +1033,52 @@ async function checkTelefunc(ctx: RuleContext, entry: SyntaxNodeResult) {
   const [analysis] = await ctx.listBranches([entry.ref]);
   const branches = analysis?.branches ?? [];
   const validators = await zodValidations(ctx, calls);
-  const paths = validators.some(({ method }) => method === "parse")
-    ? await callPaths(ctx, entry, calls)
-    : new Map<string, CallStep[][]>();
+  const parses = validators.filter(
+    ({ method }) => method === "parse" || method === "parseAsync",
+  );
+  const parseShapes =
+    parses.length === 0
+      ? []
+      : await extractZodInputFields(ctx, {
+          scope: "calls",
+          targets: parses.map(({ site }) => site.syntax),
+        });
+  const paths =
+    parses.length > 0
+      ? await callPaths(ctx, entry, calls)
+      : new Map<string, CallStep[][]>();
+  const awaitSites = new Map<string, CallSite>();
+  for (const parse of parses) {
+    if (parse.method === "parseAsync")
+      awaitSites.set(parse.site.syntax.handleId, parse.site);
+    for (const path of paths.get(parse.site.syntax.handleId) ?? []) {
+      for (const [index, step] of path.entries()) {
+        if (path[index + 1]?.scope.async)
+          awaitSites.set(step.site.syntax.handleId, step.site);
+      }
+    }
+  }
+  const validationSyntax = (
+    await Promise.all(
+      [...awaitSites.values()].map(({ location }) =>
+        ctx.findSyntax({ range: { ...location, match: "intersects" } }),
+      ),
+    )
+  ).flat();
+  const shapesByCall = new Map(
+    await Promise.all(
+      parses.map(async (parse) => {
+        const key = parse.site.syntax.handleId;
+        const extracted = parseShapes.find(
+          ({ target }) => target.handleId === key,
+        );
+        return [
+          key,
+          await objectValidatorFields(ctx, parse, extracted),
+        ] as const;
+      }),
+    ),
+  );
   const reported = new Set<string>();
   for (const [index, site] of sites.entries()) {
     const { syntax, location, expression } = site;
@@ -975,20 +1144,21 @@ async function checkTelefunc(ctx: RuleContext, entry: SyntaxNodeResult) {
           for (const raw of roots) {
             if (raw.status !== "proved") continue;
             let checked = false;
-            for (const validation of validators) {
-              if (validation.method !== "parse") continue;
+            let uncertain = false;
+            const value = values.find(
+              (candidate) => candidate.handleId === raw.to.handleId,
+            );
+            if (!value) continue;
+            for (const validation of parses) {
+              if (
+                validation.method === "parseAsync" &&
+                !awaitedByCaller(validation.site, validationSyntax)
+              )
+                continue;
               const [validated] = await flows(ctx, parameter.name, [
                 validation.input,
               ]);
               if (validated?.status !== "proved") continue;
-              const sameInput = raw.paths.every((path) =>
-                validated.paths.some((check) =>
-                  check.sourcePath.every(
-                    (field, index) => path.sourcePath[index] === field,
-                  ),
-                ),
-              );
-              if (!sameInput) continue;
               const validationPaths =
                 paths.get(validation.site.syntax.handleId) ?? [];
               const writePaths = (paths.get(syntax.handleId) ?? []).filter(
@@ -999,18 +1169,56 @@ async function checkTelefunc(ctx: RuleContext, entry: SyntaxNodeResult) {
               const covered = await Promise.all(
                 writePaths.map(async (write) => {
                   for (const candidate of validationPaths) {
-                    if (await validationBeforeWrite(ctx, candidate, write))
+                    if (
+                      await validationBeforeWrite(
+                        ctx,
+                        candidate,
+                        write,
+                        validationSyntax,
+                      )
+                    )
                       return true;
                   }
                   return false;
                 }),
               );
-              if (covered.every(Boolean)) {
+              if (!covered.every(Boolean)) continue;
+              const shape = shapesByCall.get(validation.site.syntax.handleId);
+              const allPaths = await Promise.all(
+                raw.paths.map(async (path) =>
+                  Promise.all(
+                    validated.paths.map((check) =>
+                      validationCoversFields(
+                        ctx,
+                        path.sourcePath,
+                        check.sourcePath,
+                        shape,
+                        value,
+                      ),
+                    ),
+                  ),
+                ),
+              );
+              if (allPaths.every((checks) => checks.includes(true))) {
                 checked = true;
                 break;
               }
+              if (
+                allPaths.every(
+                  (checks) =>
+                    checks.includes(true) || checks.includes(undefined),
+                )
+              )
+                uncertain = true;
             }
-            if (!checked) {
+            if (!checked && uncertain) {
+              gap(
+                ctx,
+                "unresolved-telefunc-validator-shape",
+                "Cannot establish whether the validator checks all written fields.",
+                localSite.location,
+              );
+            } else if (!checked) {
               unchecked = raw;
               break;
             }
@@ -1173,14 +1381,30 @@ export const vikeServerInvariantsRule = defineRule({
     }
     for (const route of localRoutes)
       await checkRegistrationOrder(ctx, registrations, route);
-    for (const registration of registrations)
-      await checkHelperRouteOrder(
-        ctx,
-        registration,
-        registrations,
-        localRoutes,
-        calls,
-      );
+    const relevantScopes = new Set(
+      [...registrations, ...localRoutes].flatMap(({ scope }) =>
+        scope ? [scope] : [],
+      ),
+    );
+    if (registrations.length > 0) {
+      for (const scope of relevantScopes) {
+        const [mounts, routed] = await scopedRegistrationEvents(
+          ctx,
+          scope,
+          registrations,
+          localRoutes,
+          calls,
+        );
+        for (const route of routed ?? []) {
+          if (
+            (!route.original && !mounts?.some((mount) => mount.original)) ||
+            !mounts
+          )
+            continue;
+          await checkRegistrationOrder(ctx, mounts, route, route.original);
+        }
+      }
+    }
     for (const allocation of allocations) {
       await checkCleanup(
         ctx,
