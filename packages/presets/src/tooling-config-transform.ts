@@ -12,8 +12,22 @@ const vikeReferences = new Set([
 ]);
 
 const rules = [
-  { id: "cli-stdio-purity", name: "cliStdioPurity" },
-  { id: "package-fs-boundary", name: "packageFsBoundary" },
+  { id: "cli-stdio-purity", name: "cliStdioPurity", appliesTo: "cli" },
+  {
+    id: "drizzle-row-projection",
+    name: "drizzleRowProjectionRule",
+    appliesTo: "vike",
+  },
+  {
+    id: "package-fs-boundary",
+    name: "packageFsBoundary",
+    appliesTo: "typescript",
+  },
+  {
+    id: "vike-server-invariants",
+    name: "vikeServerInvariantsRule",
+    appliesTo: "vike",
+  },
 ] as const;
 
 function formatArray(property: string, items: readonly string[]): string {
@@ -36,18 +50,18 @@ export function createToolingConfigTransform(
       ({ singleton, referencePackage }) =>
         !singleton && typescriptReferenceDirs.has(referencePackage.sourceDir),
     );
-    const enabled = rules.filter(({ id }) =>
-      id === "cli-stdio-purity"
-        ? projects.some(
-            ({ referencePackage }) =>
-              referencePackage.packageName === "@ykdz/reference-ts-cli",
-          )
-        : projects.length > 0,
-    );
-
     const hasVike = context.instances.some(({ referencePackage }) =>
       vikeReferences.has(referencePackage.packageName ?? ""),
     );
+    const features = {
+      cli: projects.some(
+        ({ referencePackage }) =>
+          referencePackage.packageName === "@ykdz/reference-ts-cli",
+      ),
+      typescript: projects.length > 0,
+      vike: hasVike,
+    };
+    const enabled = rules.filter(({ appliesTo }) => features[appliesTo]);
     const projected = new Map(files);
     const manifestEntry = files.get("package.json")!;
     const manifest = JSON.parse(decoder.decode(manifestEntry.content)) as {

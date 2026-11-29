@@ -1,6 +1,8 @@
 import { defineConfig } from "@boringparts/verule";
 import { cliStdioPurity } from "@ykdz/reference-tooling-config/rules/cli-stdio-purity";
+import { drizzleRowProjectionRule } from "@ykdz/reference-tooling-config/rules/drizzle-row-projection";
 import { packageFsBoundary } from "@ykdz/reference-tooling-config/rules/package-fs-boundary";
+import { vikeServerInvariantsRule } from "@ykdz/reference-tooling-config/rules/vike-server-invariants";
 
 import { referenceIsolationAndPureTransforms } from "./rules/reference-isolation-and-pure-transforms.ts";
 
@@ -27,6 +29,8 @@ export default defineConfig({
   rules: [
     referenceIsolationAndPureTransforms,
     cliStdioPurity,
+    drizzleRowProjectionRule,
     packageFsBoundary,
+    vikeServerInvariantsRule,
   ],
 });

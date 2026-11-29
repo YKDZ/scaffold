@@ -76,20 +76,48 @@ void describe("@ykdz/presets catalog and policy isolation", () => {
     const catalog = bindTemplateCatalog(
       createScaffoldCatalog({ source: createWorkspaceSourceContext(repoRoot) }),
     );
-    for (const [preset, project, expectedRules] of [
-      ["ts-lib", "packages/lib/tsconfig.json", ["package-fs-boundary"]],
-      ["node-lib", "packages/node-lib/tsconfig.json", ["package-fs-boundary"]],
+    const vikeProjects = [
+      "apps/web/tsconfig.json",
+      "packages/db/tsconfig.json",
+      "packages/migrations/tsconfig.json",
+      "packages/deployment/tsconfig.json",
+    ];
+    const vikeRules = [
+      "drizzle-row-projection",
+      "package-fs-boundary",
+      "vike-server-invariants",
+    ] as const;
+    const ruleNames = {
+      "cli-stdio-purity": "cliStdioPurity",
+      "drizzle-row-projection": "drizzleRowProjectionRule",
+      "package-fs-boundary": "packageFsBoundary",
+      "vike-server-invariants": "vikeServerInvariantsRule",
+    };
+    for (const [presetSpecs, projects, expectedRules] of [
+      [["ts-lib"], ["packages/lib/tsconfig.json"], ["package-fs-boundary"]],
       [
-        "ts-cli",
-        "packages/cli/tsconfig.json",
+        ["node-lib"],
+        ["packages/node-lib/tsconfig.json"],
+        ["package-fs-boundary"],
+      ],
+      [
+        ["ts-cli"],
+        ["packages/cli/tsconfig.json"],
         ["cli-stdio-purity", "package-fs-boundary"],
       ],
-      ["rust-bin", undefined, []],
+      [["rust-bin"], [], []],
+      [["vike-app"], vikeProjects, vikeRules],
+      [
+        ["vike-app", "ts-cli"],
+        [...vikeProjects, "packages/cli/tsconfig.json"],
+        ["cli-stdio-purity", ...vikeRules],
+      ],
     ] as const) {
+      const preset = presetSpecs.join("+");
       const planned = catalog.planProject({
         cwd: repoRoot,
-        dir: `/tmp/verule-${preset}`,
-        presetSpecs: [preset],
+        dir: `/tmp/verule-${presetSpecs.join("-")}`,
+        presetSpecs,
       });
       assert.ok(planned.ok, preset);
       const { entries } = catalog.buildProjectProjection(planned.blueprint);
@@ -119,11 +147,7 @@ void describe("@ykdz/presets catalog and policy isolation", () => {
           config.matchAll(/"([^"]*tsconfig\.json)"/gu),
           ([, item]) => item,
         ),
-        [
-          "tsconfig.json",
-          `${tooling}/tsconfig.json`,
-          ...(project ? [project] : []),
-        ],
+        ["tsconfig.json", `${tooling}/tsconfig.json`, ...projects],
         preset,
       );
       assert.deepStrictEqual(
@@ -134,16 +158,36 @@ void describe("@ykdz/presets catalog and policy isolation", () => {
         expectedRules,
         preset,
       );
-      const manifest = projectionText(entries, `${tooling}/package.json`);
+      const manifest = JSON.parse(
+        projectionText(entries, `${tooling}/package.json`),
+      ) as {
+        readonly exports: Readonly<Record<string, string>>;
+        readonly devDependencies: Readonly<Record<string, string>>;
+      };
+      assert.deepStrictEqual(
+        Object.keys(manifest.exports)
+          .filter((key) => key.startsWith("./rules/"))
+          .sort(),
+        expectedRules.map((rule) => `./rules/${rule}`),
+        preset,
+      );
+      const workspace = parseYaml(
+        projectionText(entries, "pnpm-workspace.yaml"),
+      ) as {
+        readonly catalog: Readonly<Record<string, string>>;
+      };
+      const hasVike = presetSpecs.some((spec) => spec === "vike-app");
+      for (const extractor of ["@tssae/drizzle", "@tssae/zod"]) {
+        assert.equal(
+          manifest.devDependencies[extractor],
+          hasVike ? "catalog:" : undefined,
+          preset,
+        );
+        assert.equal(extractor in workspace.catalog, hasVike, preset);
+      }
       for (const rule of expectedRules) {
         assert.ok(config.includes(`./rules/${rule}.ts`), preset);
-        assert.ok(manifest.includes(`"./rules/${rule}"`), preset);
       }
-      assert.doesNotMatch(manifest, /@tssae\//u);
-      assert.doesNotMatch(
-        projectionText(entries, "pnpm-workspace.yaml"),
-        /"@tssae\/(?:drizzle|zod)"/u,
-      );
       const enabledRules = /rules: \[([^\]]*)\]/u.exec(config)?.[1];
       assert.notEqual(enabledRules, undefined, preset);
       assert.deepStrictEqual(
@@ -151,9 +195,7 @@ void describe("@ykdz/presets catalog and policy isolation", () => {
           ?.split(",")
           .map((name) => name.trim())
           .filter(Boolean),
-        expectedRules.map((rule) =>
-          rule === "cli-stdio-purity" ? "cliStdioPurity" : "packageFsBoundary",
-        ),
+        expectedRules.map((rule) => ruleNames[rule]),
         preset,
       );
     }
