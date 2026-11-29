@@ -106,10 +106,10 @@ export function transformRustBinFiles(
 }
 
 /** Builds Rust devcontainer, VS Code, and Dependabot metadata from `rust-toolchain.toml`. */
-export function rustBinEnvironment({
-  instance,
-  source,
-}: WorkspaceEnvironmentContext): WorkspaceEnvironment {
+export function rustBinEnvironment(
+  context: WorkspaceEnvironmentContext,
+): WorkspaceEnvironment {
+  const { instance, source } = context;
   const parsed = parseToml(
     source.readPackageText(
       instance.referencePackage.sourceDir,

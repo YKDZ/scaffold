@@ -72,6 +72,93 @@ void describe("@ykdz/presets catalog and policy isolation", () => {
     );
   });
 
+  void it("projects only applicable Verule rules and TypeScript projects", () => {
+    const catalog = bindTemplateCatalog(
+      createScaffoldCatalog({ source: createWorkspaceSourceContext(repoRoot) }),
+    );
+    for (const [preset, project, expectedRules] of [
+      ["ts-lib", "packages/lib/tsconfig.json", ["package-fs-boundary"]],
+      ["node-lib", "packages/node-lib/tsconfig.json", ["package-fs-boundary"]],
+      [
+        "ts-cli",
+        "packages/cli/tsconfig.json",
+        ["cli-stdio-purity", "package-fs-boundary"],
+      ],
+      ["rust-bin", undefined, []],
+    ] as const) {
+      const planned = catalog.planProject({
+        cwd: repoRoot,
+        dir: `/tmp/verule-${preset}`,
+        presetSpecs: [preset],
+      });
+      assert.ok(planned.ok, preset);
+      const { entries } = catalog.buildProjectProjection(planned.blueprint);
+      const tooling = "packages/tooling-config";
+      const config = projectionText(entries, `${tooling}/verule.ts`);
+      const root = JSON.parse(projectionText(entries, "package.json")) as {
+        readonly scripts: Readonly<Record<string, string>>;
+      };
+      assert.equal(root.scripts.verule, "verule check", preset);
+      const rootTasks = JSON.parse(projectionText(entries, "turbo.json")) as {
+        readonly globalDependencies: readonly string[];
+        readonly tasks: Readonly<
+          Record<string, { readonly tags: readonly string[] }>
+        >;
+      };
+      assert.ok(
+        rootTasks.globalDependencies.includes("verule.config.ts"),
+        preset,
+      );
+      assert.deepStrictEqual(
+        rootTasks.tasks["//#verule"]?.tags,
+        ["quality:light"],
+        preset,
+      );
+      assert.deepStrictEqual(
+        Array.from(
+          config.matchAll(/"([^"]*tsconfig\.json)"/gu),
+          ([, item]) => item,
+        ),
+        [
+          "tsconfig.json",
+          `${tooling}/tsconfig.json`,
+          ...(project ? [project] : []),
+        ],
+        preset,
+      );
+      assert.deepStrictEqual(
+        entries
+          .filter(({ path }) => path.startsWith(`${tooling}/rules/`))
+          .map(({ path }) => path.slice(`${tooling}/rules/`.length, -3))
+          .sort(),
+        expectedRules,
+        preset,
+      );
+      const manifest = projectionText(entries, `${tooling}/package.json`);
+      for (const rule of expectedRules) {
+        assert.ok(config.includes(`./rules/${rule}.ts`), preset);
+        assert.ok(manifest.includes(`"./rules/${rule}"`), preset);
+      }
+      assert.doesNotMatch(manifest, /@tssae\//u);
+      assert.doesNotMatch(
+        projectionText(entries, "pnpm-workspace.yaml"),
+        /"@tssae\/(?:drizzle|zod)"/u,
+      );
+      const enabledRules = /rules: \[([^\]]*)\]/u.exec(config)?.[1];
+      assert.notEqual(enabledRules, undefined, preset);
+      assert.deepStrictEqual(
+        enabledRules
+          ?.split(",")
+          .map((name) => name.trim())
+          .filter(Boolean),
+        expectedRules.map((rule) =>
+          rule === "cli-stdio-purity" ? "cliStdioPurity" : "packageFsBoundary",
+        ),
+        preset,
+      );
+    }
+  });
+
   void it("loads target workspace policy without leaking host file: tarballs or private exclusions", () => {
     const source = createWorkspaceSourceContext(repoRoot);
     const policy = loadTargetWorkspacePolicy(
@@ -87,7 +174,11 @@ void describe("@ykdz/presets catalog and policy isolation", () => {
         `Policy catalog "${dep}" must not leak file: spec "${spec}"`,
       );
     }
-    assert.deepStrictEqual(policy.minimumReleaseAgeExclude, ["@boringparts/*"]);
+    assert.deepStrictEqual(policy.minimumReleaseAgeExclude, [
+      "@boringparts/*",
+      "tssae",
+      "@tssae/*",
+    ]);
 
     const bound = bindTemplateCatalog(
       createScaffoldCatalog({
@@ -114,7 +205,10 @@ void describe("@ykdz/presets catalog and policy isolation", () => {
       "@boringparts/template" in (workspaceYaml.catalog ?? {}),
       false,
     );
-    assert.equal(workspaceYaml.minimumReleaseAgeExclude, undefined);
+    assert.deepStrictEqual(
+      workspaceYaml.minimumReleaseAgeExclude,
+      policy.minimumReleaseAgeExclude,
+    );
 
     const tempDir = mkdtempSync(path.join(tmpdir(), "presets-policy-filter-"));
     try {

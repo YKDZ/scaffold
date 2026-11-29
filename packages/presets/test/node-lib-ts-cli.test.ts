@@ -71,7 +71,7 @@ void describe("ts-lib, node-lib, and ts-cli presets", () => {
     assert.equal(libTest.includes("@ykdz/reference-ts-lib"), false);
   });
 
-  void it("synthesizes node-lib with Node >=24 contract, catalogs.node-24, and no minimumReleaseAgeExclude", () => {
+  void it("synthesizes node-lib with Node >=24 contract, catalogs.node-24, and workspace release-age exclusions", () => {
     const bound = bindTemplateCatalog(
       createScaffoldCatalog({
         source: createWorkspaceSourceContext(repoRoot),
@@ -111,10 +111,14 @@ void describe("ts-lib, node-lib, and ts-cli presets", () => {
     assert.deepStrictEqual(workspaceYaml.catalogs, {
       "node-24": { "@types/node": "~24.0.0" },
     });
-    assert.equal(workspaceYaml.minimumReleaseAgeExclude, undefined);
+    assert.deepStrictEqual(workspaceYaml.minimumReleaseAgeExclude, [
+      "@boringparts/*",
+      "tssae",
+      "@tssae/*",
+    ]);
   });
 
-  void it("synthesizes ts-cli with custom bin name, catalog:node-24, and @boringparts/* exclusion", () => {
+  void it("synthesizes ts-cli with custom bin name, catalog:node-24, and workspace release-age exclusions", () => {
     const bound = bindTemplateCatalog(
       createScaffoldCatalog({
         source: createWorkspaceSourceContext(repoRoot),
@@ -163,6 +167,8 @@ void describe("ts-lib, node-lib, and ts-cli presets", () => {
     });
     assert.deepStrictEqual(workspaceYaml.minimumReleaseAgeExclude, [
       "@boringparts/*",
+      "tssae",
+      "@tssae/*",
     ]);
   });
 

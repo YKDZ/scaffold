@@ -301,7 +301,11 @@ void describe("scaffold CLI contract", () => {
         "@boringparts/template" in (workspaceYaml.catalog ?? {}),
         false,
       );
-      assert.equal(workspaceYaml.minimumReleaseAgeExclude, undefined);
+      assert.deepStrictEqual(workspaceYaml.minimumReleaseAgeExclude, [
+        "@boringparts/*",
+        "tssae",
+        "@tssae/*",
+      ]);
     });
   });
 
@@ -458,6 +462,8 @@ void describe("scaffold CLI contract", () => {
       assert.equal("hono" in (cliWorkspace.catalog ?? {}), false);
       assert.deepStrictEqual(cliWorkspace.minimumReleaseAgeExclude, [
         "@boringparts/*",
+        "tssae",
+        "@tssae/*",
       ]);
     });
   });
@@ -693,6 +699,8 @@ void describe("scaffold CLI contract", () => {
     assert.equal("@boringparts/template" in packagedPolicy.catalog, false);
     assert.deepStrictEqual(packagedPolicy.minimumReleaseAgeExclude, [
       "@boringparts/*",
+      "tssae",
+      "@tssae/*",
     ]);
 
     const presetsStdout = execFileSync(
