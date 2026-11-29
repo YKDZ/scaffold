@@ -5,5 +5,5 @@
     "noEmit": true,
     "declarationMap": false
   },
-  "include": ["*.config.ts", "scripts/**/*.ts"]
+  "include": ["*.config.ts", "verule.ts", "scripts/**/*.ts", "rules/**/*.ts"]
 }

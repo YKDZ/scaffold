@@ -1,0 +1,1 @@
+export { default } from "@ykdz/tooling-config/verule";

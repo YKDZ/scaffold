@@ -4,7 +4,8 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { createDatabase } from "#db/db";
+import { closeDatabase, createDatabase } from "@ykdz/reference-vike-db";
+
 import { createTodo, listTodos } from "#db/queries/todos";
 import { assertDatabaseReady } from "#db/readiness";
 import { databaseStorageTarget, resetDatabaseStorageTarget } from "#db/storage";
@@ -65,8 +66,26 @@ void describe("todo queries", () => {
     }
   });
 
-  void it("creates and lists todos through Drizzle SQLite", async () => {
+  void it("releases SQLite connections explicitly and on scope exit", () => {
     const db = createDatabase();
+    try {
+      assertDatabaseReady(db);
+    } finally {
+      closeDatabase(db);
+    }
+    assert.throws(() => assertDatabaseReady(db), /DATABASE_NOT_READY/);
+
+    const disposeDatabase = () => {
+      using scopedDb = createDatabase();
+      assertDatabaseReady(scopedDb);
+      return scopedDb;
+    };
+    const disposedDb = disposeDatabase();
+    assert.throws(() => assertDatabaseReady(disposedDb), /DATABASE_NOT_READY/);
+  });
+
+  void it("creates and lists todos through Drizzle SQLite", async () => {
+    using db = createDatabase();
     assertDatabaseReady(db);
     const title = `Publish template ${Date.now()}`;
 

@@ -1,0 +1,29 @@
+{
+  "id": "vike-db",
+  "entries": [
+    {
+      "id": "create-database",
+      "match": {
+        "package": "@ykdz/reference-vike-db",
+        "memberPath": ["createDatabase"]
+      },
+      "instances": {
+        "completeness": "complete",
+        "outcome": { "kind": "allocates-fresh-instance" }
+      }
+    },
+    {
+      "id": "close-database",
+      "match": {
+        "package": "@ykdz/reference-vike-db",
+        "memberPath": ["closeDatabase"]
+      },
+      "effects": {
+        "completeness": "complete",
+        "resourceOps": [
+          { "kind": "disposes-target", "target": { "argIndex": 0 } }
+        ]
+      }
+    }
+  ]
+}

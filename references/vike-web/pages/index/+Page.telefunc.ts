@@ -1,5 +1,5 @@
-import { createTodo } from "@ykdz/reference-vike-db/queries/todos";
-import { listTodos } from "@ykdz/reference-vike-db/queries/todos";
+import { todoTitleSchema } from "@ykdz/reference-vike-db";
+import { createTodo, listTodos } from "@ykdz/reference-vike-db/queries/todos";
 import { getContext } from "telefunc";
 
 export async function onLoadTodos() {
@@ -9,5 +9,5 @@ export async function onLoadTodos() {
 
 export async function onAddTodo(title: string) {
   const { db } = getContext();
-  return createTodo(db, { title });
+  return createTodo(db, { title: todoTitleSchema.parse(title) });
 }

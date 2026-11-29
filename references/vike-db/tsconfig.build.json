@@ -3,7 +3,7 @@
   "compilerOptions": {
     "customConditions": ["source"],
     "declaration": true,
-    "declarationMap": false,
+    "declarationMap": true,
     "outDir": "./dist",
     "rootDir": "./src",
     "tsBuildInfoFile": "./dist/tsconfig.build.tsbuildinfo"
