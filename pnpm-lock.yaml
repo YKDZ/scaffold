@@ -197,6 +197,12 @@ catalogs:
     '@tailwindcss/vite':
       specifier: ^4.3.5
       version: 4.3.5
+    '@tssae/drizzle':
+      specifier: 0.1.0
+      version: 0.1.0
+    '@tssae/zod':
+      specifier: 0.1.0
+      version: 0.1.0
     '@types/node':
       specifier: ^26.0.0
       version: 26.6.11
@@ -508,6 +514,12 @@ importers:
       '@boringparts/verule':
         specifier: 'catalog:'
         version: 0.2.1
+      '@tssae/drizzle':
+        specifier: 'catalog:'
+        version: 0.1.0
+      '@tssae/zod':
+        specifier: 'catalog:'
+        version: 0.1.0
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
@@ -1932,6 +1944,12 @@ packages:
     engines: {node: '>=16.20.0'}
     cpu: [x64]
     os: [win32]
+
+  '@tssae/drizzle@0.1.0':
+    resolution: {integrity: sha512-TachI3KlXrOFDnsgjpWV+sB9csB1yR5BZZsfj4mEf6Ol/byGMIJZKEAo/MuZnhSgkEkwmf4CYp7yM43v4vWiwQ==}
+
+  '@tssae/zod@0.1.0':
+    resolution: {integrity: sha512-cgkwqGKSXXZZTESsktoo+rf950+QIo1N7Qqhw8dXzjwga7S04aTKYSAnHsAJe6HGkWa/MMj1BCz41KvvkBeD9Q==}
 
   '@turbo/darwin-64@2.11.13':
     resolution: {integrity: sha512-5IT29i4j55E5O66+la7L8Y46ut7dFaNZqrgUIYYNtcpMt9Ql7aYnSQb/6tZ+prE2AfX1RBCAtRJE41txS2rG3w==}
@@ -4297,6 +4315,15 @@ snapshots:
 
   '@tsrs/win32-x64@7.1.0-beta.tsrs4':
     optional: true
+
+  '@tssae/drizzle@0.1.0':
+    dependencies:
+      '@tssae/zod': 0.1.0
+      tssae: 0.2.1
+
+  '@tssae/zod@0.1.0':
+    dependencies:
+      tssae: 0.2.1
 
   '@turbo/darwin-64@2.11.13':
     optional: true

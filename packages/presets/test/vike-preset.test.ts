@@ -98,6 +98,15 @@ void describe("vike-app preset", () => {
       patterns: ["drizzle-*", "drizzle-orm"],
     });
 
+    const tooling = JSON.parse(
+      projectionText(
+        projection.entries,
+        "packages/tooling-config/package.json",
+      ),
+    ) as { readonly devDependencies: Readonly<Record<string, string>> };
+    assert.equal(tooling.devDependencies["@tssae/drizzle"], "catalog:");
+    assert.equal(tooling.devDependencies["@tssae/zod"], "catalog:");
+
     const workspaceYaml = parseYaml(
       projectionText(projection.entries, "pnpm-workspace.yaml"),
     ) as {
@@ -109,6 +118,8 @@ void describe("vike-app preset", () => {
     });
     assert.ok("vike" in workspaceYaml.catalog);
     assert.ok("drizzle-orm" in workspaceYaml.catalog);
+    assert.ok("@tssae/drizzle" in workspaceYaml.catalog);
+    assert.ok("@tssae/zod" in workspaceYaml.catalog);
   });
 
   void it("deduplicates browser-test layer when combining vike-app with vue-app", () => {

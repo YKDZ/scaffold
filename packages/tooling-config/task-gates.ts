@@ -365,7 +365,7 @@ function readTaskDirectory(
   }
 
   // The reference root's Verule task is active in generated workspaces. Here,
-  // the mother workspace's root session already analyzes the same sources.
+  // the scaffold repository's root session already analyzes the same sources.
   const referenceVeruleIndex = tasks.findIndex(
     (task) => task.fullName === "@ykdz/reference-workspace-root#verule",
   );

@@ -21,6 +21,8 @@
   },
   "devDependencies": {
     "@boringparts/verule": "catalog:",
+    "@tssae/drizzle": "catalog:",
+    "@tssae/zod": "catalog:",
     "@types/node": "catalog:",
     "oxfmt": "catalog:",
     "oxlint": "catalog:",

@@ -95,6 +95,25 @@ void describe("@ykdz/presets catalog and policy isolation", () => {
       const { entries } = catalog.buildProjectProjection(planned.blueprint);
       const tooling = "packages/tooling-config";
       const config = projectionText(entries, `${tooling}/verule.ts`);
+      const root = JSON.parse(projectionText(entries, "package.json")) as {
+        readonly scripts: Readonly<Record<string, string>>;
+      };
+      assert.equal(root.scripts.verule, "verule check", preset);
+      const rootTasks = JSON.parse(projectionText(entries, "turbo.json")) as {
+        readonly globalDependencies: readonly string[];
+        readonly tasks: Readonly<
+          Record<string, { readonly tags: readonly string[] }>
+        >;
+      };
+      assert.ok(
+        rootTasks.globalDependencies.includes("verule.config.ts"),
+        preset,
+      );
+      assert.deepStrictEqual(
+        rootTasks.tasks["//#verule"]?.tags,
+        ["quality:light"],
+        preset,
+      );
       assert.deepStrictEqual(
         Array.from(
           config.matchAll(/"([^"]*tsconfig\.json)"/gu),
@@ -125,7 +144,18 @@ void describe("@ykdz/presets catalog and policy isolation", () => {
         projectionText(entries, "pnpm-workspace.yaml"),
         /"@tssae\/(?:drizzle|zod)"/u,
       );
-      if (preset === "rust-bin") assert.match(config, /rules: \[\]/u);
+      const enabledRules = /rules: \[([^\]]*)\]/u.exec(config)?.[1];
+      assert.notEqual(enabledRules, undefined, preset);
+      assert.deepStrictEqual(
+        enabledRules
+          ?.split(",")
+          .map((name) => name.trim())
+          .filter(Boolean),
+        expectedRules.map((rule) =>
+          rule === "cli-stdio-purity" ? "cliStdioPurity" : "packageFsBoundary",
+        ),
+        preset,
+      );
     }
   });
 

@@ -6,6 +6,11 @@ import type {
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
 
+const vikeReferences = new Set([
+  "@ykdz/reference-vike-db",
+  "@ykdz/reference-vike-web",
+]);
+
 const rules = [
   { id: "cli-stdio-purity", name: "cliStdioPurity" },
   { id: "package-fs-boundary", name: "packageFsBoundary" },
@@ -40,16 +45,24 @@ export function createToolingConfigTransform(
         : projects.length > 0,
     );
 
+    const hasVike = context.instances.some(({ referencePackage }) =>
+      vikeReferences.has(referencePackage.packageName ?? ""),
+    );
     const projected = new Map(files);
     const manifestEntry = files.get("package.json")!;
     const manifest = JSON.parse(decoder.decode(manifestEntry.content)) as {
       readonly exports: Record<string, string>;
+      readonly devDependencies: Record<string, string>;
     };
     for (const rule of rules) {
       if (!enabled.includes(rule)) {
         projected.delete(`rules/${rule.id}.ts`);
         delete manifest.exports[`./rules/${rule.id}`];
       }
+    }
+    if (!hasVike) {
+      delete manifest.devDependencies["@tssae/drizzle"];
+      delete manifest.devDependencies["@tssae/zod"];
     }
     projected.set("package.json", {
       ...manifestEntry,
