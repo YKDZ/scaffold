@@ -35,7 +35,7 @@ packages:
 
 catalog:
   "@boringparts/cli-contract": 0.7.0
-  "@boringparts/template": file:../../.scratch/packed/boringparts-template-0.5.0.tgz
+  "@boringparts/template": ^0.6.0
   "@boringparts/verule": 0.2.1
   "@changesets/cli": 3.0.3
   "@devcontainers/cli": 0.89.0
