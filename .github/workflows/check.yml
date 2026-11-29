@@ -27,6 +27,19 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 1
+      - name: Stage and verify the upstream template tarball
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          packed_dir="$(realpath -m "$GITHUB_WORKSPACE/../../.scratch/packed")"
+          mkdir -p "$packed_dir"
+          cd "$packed_dir"
+          curl --fail --silent --show-error --retry 5 \
+            --header "Authorization: Bearer $GH_TOKEN" \
+            https://api.github.com/repos/YKDZ/scaffold/git/blobs/0f12d7d73ad59a16d9445bf25bc4dfdadb1c38ee \
+            | jq -er '.content' | base64 --decode > boringparts-template-0.5.0.tgz
+          printf '%s  %s\n' ee5cd39401c2fc9dcc05de8cac6ca01201c9dcebc2d1fe5ed5968163a23f454a boringparts-template-0.5.0.tgz | sha256sum --check
       - name: Set up pnpm and Node.js
         uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
@@ -62,6 +75,19 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 1
+      - name: Stage and verify the upstream template tarball
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          packed_dir="$(realpath -m "$GITHUB_WORKSPACE/../../.scratch/packed")"
+          mkdir -p "$packed_dir"
+          cd "$packed_dir"
+          curl --fail --silent --show-error --retry 5 \
+            --header "Authorization: Bearer $GH_TOKEN" \
+            https://api.github.com/repos/YKDZ/scaffold/git/blobs/0f12d7d73ad59a16d9445bf25bc4dfdadb1c38ee \
+            | jq -er '.content' | base64 --decode > boringparts-template-0.5.0.tgz
+          printf '%s  %s\n' ee5cd39401c2fc9dcc05de8cac6ca01201c9dcebc2d1fe5ed5968163a23f454a boringparts-template-0.5.0.tgz | sha256sum --check
       - name: Set up pnpm and Node.js
         uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
@@ -88,6 +114,19 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 1
+      - name: Stage and verify the upstream template tarball
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          packed_dir="$(realpath -m "$GITHUB_WORKSPACE/../../.scratch/packed")"
+          mkdir -p "$packed_dir"
+          cd "$packed_dir"
+          curl --fail --silent --show-error --retry 5 \
+            --header "Authorization: Bearer $GH_TOKEN" \
+            https://api.github.com/repos/YKDZ/scaffold/git/blobs/0f12d7d73ad59a16d9445bf25bc4dfdadb1c38ee \
+            | jq -er '.content' | base64 --decode > boringparts-template-0.5.0.tgz
+          printf '%s  %s\n' ee5cd39401c2fc9dcc05de8cac6ca01201c9dcebc2d1fe5ed5968163a23f454a boringparts-template-0.5.0.tgz | sha256sum --check
       - name: Set up pnpm and Node.js
         uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
@@ -114,6 +153,19 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 1
+      - name: Stage and verify the upstream template tarball
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          packed_dir="$(realpath -m "$GITHUB_WORKSPACE/../../.scratch/packed")"
+          mkdir -p "$packed_dir"
+          cd "$packed_dir"
+          curl --fail --silent --show-error --retry 5 \
+            --header "Authorization: Bearer $GH_TOKEN" \
+            https://api.github.com/repos/YKDZ/scaffold/git/blobs/0f12d7d73ad59a16d9445bf25bc4dfdadb1c38ee \
+            | jq -er '.content' | base64 --decode > boringparts-template-0.5.0.tgz
+          printf '%s  %s\n' ee5cd39401c2fc9dcc05de8cac6ca01201c9dcebc2d1fe5ed5968163a23f454a boringparts-template-0.5.0.tgz | sha256sum --check
       - name: Set up pnpm and Node.js
         uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
@@ -135,3 +187,62 @@ jobs:
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7
+
+  full-check:
+    name: Complete Repository Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - name: Free disk space for container builds
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet
+          df -h "$GITHUB_WORKSPACE"
+      - name: Checkout source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Stage and verify the upstream template tarball
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          packed_dir="$(realpath -m "$GITHUB_WORKSPACE/../../.scratch/packed")"
+          mkdir -p "$packed_dir"
+          cd "$packed_dir"
+          curl --fail --silent --show-error --retry 5 \
+            --header "Authorization: Bearer $GH_TOKEN" \
+            https://api.github.com/repos/YKDZ/scaffold/git/blobs/0f12d7d73ad59a16d9445bf25bc4dfdadb1c38ee \
+            | jq -er '.content' | base64 --decode > boringparts-template-0.5.0.tgz
+          printf '%s  %s\n' ee5cd39401c2fc9dcc05de8cac6ca01201c9dcebc2d1fe5ed5968163a23f454a boringparts-template-0.5.0.tgz | sha256sum --check
+      - name: Set up pnpm and Node.js
+        uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          node-version-file: false
+          install: false
+          cache: true
+      - name: Ensure Rust toolchain and ShellCheck
+        run: |
+          if [ -d references/rust-bin ]; then
+            rustup show active-toolchain
+            cargo fmt --version
+            cargo clippy --version
+          fi
+          if [ -d references/vike-deployment ]; then
+            command -v shellcheck >/dev/null || (sudo apt-get update && sudo apt-get install -y --no-install-recommends shellcheck)
+          fi
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Install Playwright system dependencies
+        run: pnpm --filter @ykdz/reference-vike-web exec playwright install-deps chromium
+      - name: Verify formatting leaves the source tree clean
+        run: |
+          pnpm fix
+          test -z "$(git status --porcelain)"
+      - name: Run complete repository checks
+        run: |
+          pnpm check:full
+          test -z "$(git status --porcelain)"
+      - name: Report runner disk usage
+        if: always()
+        run: df -h "$GITHUB_WORKSPACE"
