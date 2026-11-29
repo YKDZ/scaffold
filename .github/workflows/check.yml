@@ -28,11 +28,15 @@ jobs:
           persist-credentials: false
           fetch-depth: 1
       - name: Stage and verify the upstream template tarball
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          set -o pipefail
           packed_dir="$(realpath -m "$GITHUB_WORKSPACE/../../.scratch/packed")"
           mkdir -p "$packed_dir"
           cd "$packed_dir"
           curl --fail --silent --show-error --retry 5 \
+            --header "Authorization: Bearer $GH_TOKEN" \
             https://api.github.com/repos/YKDZ/scaffold/git/blobs/0f12d7d73ad59a16d9445bf25bc4dfdadb1c38ee \
             | jq -er '.content' | base64 --decode > boringparts-template-0.5.0.tgz
           printf '%s  %s\n' ee5cd39401c2fc9dcc05de8cac6ca01201c9dcebc2d1fe5ed5968163a23f454a boringparts-template-0.5.0.tgz | sha256sum --check
@@ -72,11 +76,15 @@ jobs:
           persist-credentials: false
           fetch-depth: 1
       - name: Stage and verify the upstream template tarball
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          set -o pipefail
           packed_dir="$(realpath -m "$GITHUB_WORKSPACE/../../.scratch/packed")"
           mkdir -p "$packed_dir"
           cd "$packed_dir"
           curl --fail --silent --show-error --retry 5 \
+            --header "Authorization: Bearer $GH_TOKEN" \
             https://api.github.com/repos/YKDZ/scaffold/git/blobs/0f12d7d73ad59a16d9445bf25bc4dfdadb1c38ee \
             | jq -er '.content' | base64 --decode > boringparts-template-0.5.0.tgz
           printf '%s  %s\n' ee5cd39401c2fc9dcc05de8cac6ca01201c9dcebc2d1fe5ed5968163a23f454a boringparts-template-0.5.0.tgz | sha256sum --check
@@ -107,11 +115,15 @@ jobs:
           persist-credentials: false
           fetch-depth: 1
       - name: Stage and verify the upstream template tarball
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          set -o pipefail
           packed_dir="$(realpath -m "$GITHUB_WORKSPACE/../../.scratch/packed")"
           mkdir -p "$packed_dir"
           cd "$packed_dir"
           curl --fail --silent --show-error --retry 5 \
+            --header "Authorization: Bearer $GH_TOKEN" \
             https://api.github.com/repos/YKDZ/scaffold/git/blobs/0f12d7d73ad59a16d9445bf25bc4dfdadb1c38ee \
             | jq -er '.content' | base64 --decode > boringparts-template-0.5.0.tgz
           printf '%s  %s\n' ee5cd39401c2fc9dcc05de8cac6ca01201c9dcebc2d1fe5ed5968163a23f454a boringparts-template-0.5.0.tgz | sha256sum --check
@@ -142,11 +154,15 @@ jobs:
           persist-credentials: false
           fetch-depth: 1
       - name: Stage and verify the upstream template tarball
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          set -o pipefail
           packed_dir="$(realpath -m "$GITHUB_WORKSPACE/../../.scratch/packed")"
           mkdir -p "$packed_dir"
           cd "$packed_dir"
           curl --fail --silent --show-error --retry 5 \
+            --header "Authorization: Bearer $GH_TOKEN" \
             https://api.github.com/repos/YKDZ/scaffold/git/blobs/0f12d7d73ad59a16d9445bf25bc4dfdadb1c38ee \
             | jq -er '.content' | base64 --decode > boringparts-template-0.5.0.tgz
           printf '%s  %s\n' ee5cd39401c2fc9dcc05de8cac6ca01201c9dcebc2d1fe5ed5968163a23f454a boringparts-template-0.5.0.tgz | sha256sum --check
