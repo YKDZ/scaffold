@@ -72,6 +72,11 @@ void describe("rust-bin preset", () => {
         false,
       );
 
+      // Prepare the exact locked dependencies before asserting offline reproducibility.
+      execFileSync("cargo", ["fetch", "--locked"], {
+        cwd: crateDir,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
       execFileSync("cargo", ["check", "--locked", "--offline"], {
         cwd: crateDir,
         stdio: ["ignore", "pipe", "pipe"],
