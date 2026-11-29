@@ -40,7 +40,7 @@ catalog:
   "@changesets/cli": 3.0.3
   "@devcontainers/cli": 0.89.0
   "@hono/node-server": ^2.1.11
-  "@playwright/test": 1.64.0
+  "@playwright/test": 1.65.1
   "@tailwindcss/vite": ^4.3.5
   "@tssae/drizzle": 0.1.0
   "@tssae/zod": 0.1.0
