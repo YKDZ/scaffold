@@ -53,7 +53,7 @@ catalog:
   "@vue/tsconfig": ^0.9.1
   drizzle-kit: 1.0.0-rc.6
   drizzle-orm: 1.0.0-rc.6
-  esbuild: ^0.27.0
+  esbuild: ^0.28.2
   hono: ^4.13.19
   oxfmt: ^0.79.0
   oxlint: 1.94.0
