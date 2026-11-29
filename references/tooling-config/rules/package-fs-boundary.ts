@@ -197,7 +197,10 @@ async function staticPath(
   });
   const api = callee?.location?.file ?? "";
   const name = callee?.name;
-  if (!pathDeclaration.test(api) && !urlDeclaration.test(api)) {
+  const knownUrl =
+    urlDeclaration.test(api) ||
+    (name === "URL" && api === "bundled:/libs/lib.dom.d.ts");
+  if (!pathDeclaration.test(api) && !knownUrl) {
     return undefined;
   }
   const paths = await Promise.all(
@@ -213,14 +216,18 @@ async function staticPath(
     candidate === undefined ? [] : [candidate.value],
   );
   const [first, second] = args;
-  if (urlDeclaration.test(api)) {
+  if (knownUrl) {
     if (name === "fileURLToPath" && first instanceof URL) {
       const value = filePath(first);
       return value === undefined ? undefined : { value, moduleRelative };
     }
     if (name === "URL" && typeof first === "string" && second instanceof URL) {
       return URL.canParse(first, second)
-        ? { value: new URL(first, second), moduleRelative }
+        ? {
+            value: new URL(first, second),
+            moduleRelative:
+              moduleRelative && !/^(?:\/|[a-z][a-z\d+.-]*:)/iu.test(first),
+          }
         : undefined;
     }
     return undefined;

@@ -1,4 +1,10 @@
-import { defineRule, type RuleContext } from "@boringparts/verule";
+import path from "node:path";
+
+import {
+  defineRule,
+  type DiagnosticLocation,
+  type RuleContext,
+} from "@boringparts/verule";
 
 const forbiddenPackages = new Set([
   "@boringparts/template",
@@ -47,6 +53,98 @@ function declaredDependencies(
   return names;
 }
 
+function canCrossPackage(
+  ctx: RuleContext,
+  file: string,
+  specifier: string,
+): boolean {
+  const name = packageName(specifier);
+  if (
+    name !== undefined &&
+    (forbiddenPackages.has(name) || name.startsWith("@ykdz/reference-"))
+  ) {
+    return true;
+  }
+  if (specifier.startsWith(".")) {
+    const absolute = path.posix.join(path.posix.dirname(file), specifier);
+    return !absolute.startsWith(`${referenceDirectory(file)}/`);
+  }
+  return (
+    specifier.startsWith("/") ||
+    specifier.startsWith("#") ||
+    Object.keys(ctx.project.compilerOptions.paths).some((alias) => {
+      const wildcard = alias.indexOf("*");
+      return wildcard < 0
+        ? alias === specifier
+        : specifier.startsWith(alias.slice(0, wildcard));
+    })
+  );
+}
+
+async function referenceImportCandidates(
+  ctx: RuleContext,
+  files: readonly string[],
+): Promise<readonly string[]> {
+  // The engine reports Vue ambient declarations as unresolved source mappings.
+  // Ask for semantic resolution only where an import can cross the package boundary.
+  const references = await ctx.findSyntax({
+    files,
+    kinds: [
+      "ImportDeclaration",
+      "ImportEqualsDeclaration",
+      "ExportDeclaration",
+      "ImportType",
+      "ModuleDeclaration",
+    ],
+  });
+  const calls = await ctx.findSyntax({
+    files,
+    kinds: ["CallExpression"],
+    textIncludes: ["import", "require"],
+  });
+  const imports = calls.filter(({ text }) =>
+    /^(?:import(?:\s*\.\s*meta\s*\.\s*resolve)?|require(?:\s*\.\s*resolve)?)\s*\(/u.test(
+      text,
+    ),
+  );
+  const candidates = new Set<string>();
+  for (const { text, location } of [...references, ...imports]) {
+    const literals = [...text.matchAll(/["']((?:\\.|[^"'\\])*)["']/gu)];
+    if (
+      literals.some(
+        ([, specifier]) =>
+          specifier !== undefined &&
+          (specifier.includes("\\") ||
+            canCrossPackage(ctx, location.file, specifier)),
+      )
+    ) {
+      candidates.add(location.file);
+    }
+  }
+  const importArguments = imports.flatMap(
+    ({ arguments: args }) => args?.slice(0, 1) ?? [],
+  );
+  const argumentNodes = await ctx.syntaxOf(importArguments, {
+    select: { kind: true, text: true },
+  });
+  const staticImportArgs = new Set(
+    argumentNodes
+      .filter(
+        ({ kind, text }) =>
+          kind === "StringLiteral" ||
+          (text?.startsWith("`") === true && !text.includes("${")),
+      )
+      .map(({ target }) => target.handleId),
+  );
+  for (const node of imports) {
+    const ref = node.arguments?.[0];
+    if (ref !== undefined && !staticImportArgs.has(ref.handleId)) {
+      candidates.add(node.location.file);
+    }
+  }
+  return [...candidates];
+}
+
 async function checkReferenceImports(ctx: RuleContext): Promise<void> {
   const files = ctx.project.sourceFiles.filter(
     (file) => referenceDirectory(file) !== undefined,
@@ -54,7 +152,11 @@ async function checkReferenceImports(ctx: RuleContext): Promise<void> {
   if (files.length === 0) {
     return;
   }
-  const dependencies = await ctx.moduleDependencies({ files });
+  const candidates = await referenceImportCandidates(ctx, files);
+  if (candidates.length === 0) {
+    return;
+  }
+  const dependencies = await ctx.moduleDependencies({ files: candidates });
   const declared = new Map<string, ReadonlySet<string>>();
   for (const dependency of dependencies) {
     const directory = referenceDirectory(dependency.file);
@@ -97,6 +199,82 @@ async function checkReferenceImports(ctx: RuleContext): Promise<void> {
   }
 }
 
+function contains(
+  scope: DiagnosticLocation,
+  child: DiagnosticLocation,
+): boolean {
+  return (
+    scope.file === child.file &&
+    scope.start <= child.start &&
+    scope.end >= child.end
+  );
+}
+
+async function presetRegistrationScopes(
+  ctx: RuleContext,
+  files: readonly string[],
+): Promise<readonly DiagnosticLocation[]> {
+  const declarations = await ctx.findSyntax({
+    files,
+    kinds: ["VariableDeclaration", "PropertyAssignment"],
+    textIncludes: ["builtInPresets", "singletonPackages"],
+  });
+  const catalogs = (
+    await ctx.findSyntax({
+      files,
+      kinds: ["FunctionDeclaration"],
+      textIncludes: ["createScaffoldCatalog"],
+    })
+  ).filter(({ text }) =>
+    /^export\s+function\s+createScaffoldCatalog\s*[(<]/u.test(text),
+  );
+  const scopes = declarations
+    .filter(({ kind, text, location }) => {
+      if (kind === "VariableDeclaration") {
+        return /^(?:builtInPresets|singletonPackages)\s*[:=]/u.test(text);
+      }
+      return (
+        /^singletonPackages\s*:/u.test(text) &&
+        catalogs.some((catalog) => contains(catalog.location, location))
+      );
+    })
+    .map(({ location }) => location);
+  const seen = new Set(
+    scopes.map(({ file, start, end }) => `${file}:${start}:${end}`),
+  );
+  // A preset can be defined separately and referenced by the registration list.
+  for (const scope of scopes) {
+    const identifiers = await ctx.findSyntax({
+      kinds: ["Identifier"],
+      range: { file: scope.file, start: scope.start, end: scope.end },
+    });
+    const bindings = await ctx.resolveDeclarations(
+      identifiers.map(({ ref }) => ref),
+      {
+        select: { kind: true, location: true },
+      },
+    );
+    for (const { kind, location } of bindings) {
+      if (
+        (kind !== "VariableDeclaration" && kind !== "FunctionDeclaration") ||
+        location === null ||
+        !presetSources.test(location.file)
+      ) {
+        continue;
+      }
+      const key = `${location.file}:${location.start}:${location.end}`;
+      if (
+        !seen.has(key) &&
+        !scopes.some((already) => contains(already, location))
+      ) {
+        seen.add(key);
+        scopes.push(location);
+      }
+    }
+  }
+  return scopes;
+}
+
 async function checkPresetHooks(ctx: RuleContext): Promise<void> {
   const files = ctx.project.sourceFiles.filter((file) =>
     presetSources.test(file),
@@ -104,7 +282,7 @@ async function checkPresetHooks(ctx: RuleContext): Promise<void> {
   if (files.length === 0) {
     return;
   }
-  // Registrations may refer to preset objects declared separately from the exported catalog.
+  const scopes = await presetRegistrationScopes(ctx, files);
   const properties = await ctx.findSyntax({
     files,
     kinds: [
@@ -116,6 +294,9 @@ async function checkPresetHooks(ctx: RuleContext): Promise<void> {
   });
   const hooks = properties.flatMap((property) => {
     const { text } = property;
+    if (!scopes.some((scope) => contains(scope, property.location))) {
+      return [];
+    }
     if (
       !/^(?:["'](?:transformFiles|environment)["']|transformFiles|environment)\s*(?:[:(]|$)/u.test(
         text,
