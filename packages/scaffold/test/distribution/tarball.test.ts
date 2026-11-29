@@ -21,7 +21,7 @@ import {
   singletonPackages,
   workspaceRoot,
 } from "@ykdz/presets";
-import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
+import { parse as parseYaml } from "yaml";
 
 const packageRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -266,53 +266,44 @@ function assertWorkspacePolicyClean(policyJsonText: string): void {
   }
 }
 
-function rewriteWorkspaceLocalTarballs(
-  workspaceYamlText: string,
+// Preserve relative tarball specifiers so the copied workspace can reuse the lockfile offline.
+function stageWorkspaceLocalTarballs(
   sourceRepoRoot: string,
-): string {
-  const parsed = parseYaml(workspaceYamlText) as {
+  copyRepoRoot: string,
+  tempRoot: string,
+): void {
+  const parsed = parseYaml(
+    // verule-ignore-next-code-line package-fs-boundary -- The distribution test stages catalog tarballs from the source workspace.
+    readFileSync(path.join(sourceRepoRoot, "pnpm-workspace.yaml"), "utf8"),
+  ) as {
     catalog?: Record<string, string>;
     catalogs?: Record<string, Record<string, string>>;
     overrides?: Record<string, string>;
-    [key: string]: unknown;
   };
 
-  const rewriteMap = (
-    entries: Record<string, string> | undefined,
-  ): Record<string, string> | undefined => {
-    if (entries === undefined) return undefined;
-    const next: Record<string, string> = {};
-    for (const [key, value] of Object.entries(entries)) {
-      if (value.startsWith("file:")) {
-        const absTarget = path.resolve(
-          sourceRepoRoot,
-          value.slice("file:".length),
-        );
-        next[key] = `file:${absTarget}`;
-      } else {
-        next[key] = value;
-      }
-    }
-    return next;
-  };
+  const specs = [
+    ...Object.values(parsed.catalog ?? {}),
+    ...Object.values(parsed.overrides ?? {}),
+    ...Object.values(parsed.catalogs ?? {}).flatMap((catalog) =>
+      Object.values(catalog),
+    ),
+  ];
+  for (const spec of new Set(specs)) {
+    if (!spec.startsWith("file:")) continue;
+    const target = spec.slice("file:".length);
+    if (path.isAbsolute(target)) continue;
 
-  const rewrittenCatalog = rewriteMap(parsed.catalog);
-  if (rewrittenCatalog !== undefined) {
-    parsed.catalog = rewrittenCatalog;
+    const destination = path.resolve(copyRepoRoot, target);
+    const relative = path.relative(tempRoot, destination);
+    assert.ok(
+      relative !== ".." &&
+        !relative.startsWith(`..${path.sep}`) &&
+        !path.isAbsolute(relative),
+      `Workspace tarball would escape the isolated copy: ${spec}`,
+    );
+    mkdirSync(path.dirname(destination), { recursive: true });
+    cpSync(path.resolve(sourceRepoRoot, target), destination);
   }
-  const rewrittenOverrides = rewriteMap(parsed.overrides);
-  if (rewrittenOverrides !== undefined) {
-    parsed.overrides = rewrittenOverrides;
-  }
-  if (parsed.catalogs !== undefined) {
-    const nextCatalogs: Record<string, Record<string, string>> = {};
-    for (const [name, entries] of Object.entries(parsed.catalogs)) {
-      nextCatalogs[name] = rewriteMap(entries) ?? {};
-    }
-    parsed.catalogs = nextCatalogs;
-  }
-
-  return stringifyYaml(parsed);
 }
 
 function removePresetDefinitionFromSource(
@@ -741,8 +732,9 @@ assert.deepStrictEqual(
         "Expected the selected complex preset to own at least one exclusive reference package",
       );
 
-      const copyRepoDir = path.join(tempRoot, "isolated-repo-copy");
+      const copyRepoDir = path.join(tempRoot, "repos", "scaffold");
       mkdirSync(copyRepoDir, { recursive: true });
+      stageWorkspaceLocalTarballs(repoRoot, copyRepoDir, tempRoot);
       const trackedFiles = runExecBuffer(
         "git",
         ["ls-files", "--cached", "--others", "--exclude-standard", "-z"],
@@ -769,18 +761,6 @@ assert.deepStrictEqual(
         cpSync(srcPath, dstPath, { verbatimSymlinks: true });
       }
 
-      const copyWorkspaceYamlPath = path.join(
-        copyRepoDir,
-        "pnpm-workspace.yaml",
-      );
-      writeFileSync(
-        copyWorkspaceYamlPath,
-        rewriteWorkspaceLocalTarballs(
-          readFileSync(copyWorkspaceYamlPath, "utf8"),
-          repoRoot,
-        ),
-      );
-
       // Edit ONLY packages/presets/src/built-in.ts in the isolated copy; zero changes to @boringparts/template or packages/scaffold.
       const copyBuiltInPath = path.join(
         copyRepoDir,
@@ -799,7 +779,7 @@ assert.deepStrictEqual(
         [
           "install",
           "--offline",
-          "--no-frozen-lockfile",
+          "--frozen-lockfile",
           "--ignore-scripts",
           "--filter",
           "@ykdz/scaffold...",
