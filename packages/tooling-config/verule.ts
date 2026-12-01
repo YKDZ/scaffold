@@ -2,7 +2,9 @@ import { defineConfig } from "@boringparts/verule";
 import { cliStdioPurity } from "@ykdz/reference-tooling-config/rules/cli-stdio-purity";
 import { drizzleRowProjectionRule } from "@ykdz/reference-tooling-config/rules/drizzle-row-projection";
 import { packageFsBoundary } from "@ykdz/reference-tooling-config/rules/package-fs-boundary";
-import { vikeServerInvariantsRule } from "@ykdz/reference-tooling-config/rules/vike-server-invariants";
+import { telefuncValidateInputBeforeDbWrite } from "@ykdz/reference-tooling-config/rules/telefunc-validate-input-before-db-write";
+import { vikeBeforeHonoRoutes } from "@ykdz/reference-tooling-config/rules/vike-before-hono-routes";
+import { vikeDbConnectionCleanup } from "@ykdz/reference-tooling-config/rules/vike-db-connection-cleanup";
 
 import { referenceIsolationAndPureTransforms } from "./rules/reference-isolation-and-pure-transforms.ts";
 
@@ -31,6 +33,8 @@ export default defineConfig({
     cliStdioPurity,
     drizzleRowProjectionRule,
     packageFsBoundary,
-    vikeServerInvariantsRule,
+    telefuncValidateInputBeforeDbWrite,
+    vikeBeforeHonoRoutes,
+    vikeDbConnectionCleanup,
   ],
 });

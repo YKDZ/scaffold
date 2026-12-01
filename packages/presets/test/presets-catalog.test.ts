@@ -85,13 +85,18 @@ void describe("@ykdz/presets catalog and policy isolation", () => {
     const vikeRules = [
       "drizzle-row-projection",
       "package-fs-boundary",
-      "vike-server-invariants",
+      "telefunc-validate-input-before-db-write",
+      "vike-before-hono-routes",
+      "vike-db-connection-cleanup",
     ] as const;
     const ruleNames = {
       "cli-stdio-purity": "cliStdioPurity",
       "drizzle-row-projection": "drizzleRowProjectionRule",
       "package-fs-boundary": "packageFsBoundary",
-      "vike-server-invariants": "vikeServerInvariantsRule",
+      "telefunc-validate-input-before-db-write":
+        "telefuncValidateInputBeforeDbWrite",
+      "vike-before-hono-routes": "vikeBeforeHonoRoutes",
+      "vike-db-connection-cleanup": "vikeDbConnectionCleanup",
     };
     for (const [presetSpecs, projects, expectedRules] of [
       [["ts-lib"], ["packages/lib/tsconfig.json"], ["package-fs-boundary"]],
@@ -177,6 +182,11 @@ void describe("@ykdz/presets catalog and policy isolation", () => {
         readonly catalog: Readonly<Record<string, string>>;
       };
       const hasVike = presetSpecs.some((spec) => spec === "vike-app");
+      assert.equal(
+        entries.some(({ path }) => path === `${tooling}/vike-analysis.ts`),
+        hasVike,
+        preset,
+      );
       for (const extractor of ["@tssae/drizzle", "@tssae/zod", "typescript"]) {
         assert.equal(
           manifest.devDependencies[extractor],
