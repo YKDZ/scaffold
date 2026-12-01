@@ -44,7 +44,10 @@ function findRecord(name: string) {
   return records.find((candidate) => candidate.name === name);
 }
 
-function handleLookup<Found, NotFound>(request: {
+function handleLookup<Found, NotFound>({
+  input,
+  outcome,
+}: {
   readonly input: z.output<typeof lookupInput>;
   readonly outcome: {
     readonly data: {
@@ -57,7 +60,6 @@ function handleLookup<Found, NotFound>(request: {
     };
   };
 }): Found | NotFound {
-  const { input, outcome } = request;
   const record = findRecord(input.name);
   return record === undefined
     ? outcome.failure.notFound({ name: input.name })

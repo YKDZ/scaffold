@@ -38,20 +38,24 @@ export const cliNoProcessExit = defineRule({
   description: "Return an exit code from command execution.",
   async run(ctx) {
     const sites = await reachableCliSites(ctx);
-    const signatures = await ctx.resolveDeclarations(
-      sites.map(({ signature, target }) => signature ?? target),
-      { select: { name: true, location: true } },
+    if (sites.length === 0) return;
+    const sources = await processExitSources(ctx);
+    const possibleAliases = sites.filter(
+      ({ declaration }) => !isProcessExit(declaration),
     );
-    let sources;
-    for (const [index, { declaration, location, target }] of sites.entries()) {
-      if (!isProcessExit(declaration)) {
-        if (!isProcessExit(signatures[index])) continue;
-        // An injected function can have the same signature as process.exit.
-        sources ??= await processExitSources(ctx);
-        if (!sources.length) continue;
-        const flow = await ctx.valuePropagation({ from: sources, to: target });
-        if (!flow.results.some(({ status }) => status === "proved")) continue;
-      }
+    const flow =
+      sources.length && possibleAliases.length
+        ? await ctx.valuePropagation({
+            from: sources,
+            to: possibleAliases.map(({ target }) => target),
+          })
+        : undefined;
+    const aliases = new Set(
+      flow?.reachableTargets.map(({ handleId }) => handleId),
+    );
+    for (const { declaration, location, target } of sites) {
+      if (!isProcessExit(declaration) && !aliases.has(target.handleId))
+        continue;
       ctx.report({
         at: location,
         message:

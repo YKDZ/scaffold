@@ -1,4 +1,135 @@
-import type { RuleContext, SyntaxRef } from "@boringparts/verule";
+import type {
+  CallRef,
+  DiagnosticLocation,
+  RuleContext,
+  SyntaxRef,
+} from "@boringparts/verule";
+
+type Site = { target: SyntaxRef; location: DiagnosticLocation };
+
+async function propertyValues(
+  ctx: RuleContext,
+  value: SyntaxRef,
+  names?: readonly string[],
+) {
+  const [type] = await ctx.typeAt([value]);
+  if (!type) return [];
+  const [shape] = await ctx.projectTypes([type.ref], {
+    select: { properties: true },
+  });
+  const properties = await ctx.syntaxOf(
+    (shape?.properties ?? []).flatMap((p) =>
+      p.declaration && (!names || names.includes(p.name))
+        ? [p.declaration]
+        : [],
+    ),
+    { select: { kind: true, initializer: true, name: true } },
+  );
+  return properties.flatMap((p) => {
+    const value =
+      p.kind === "MethodDeclaration"
+        ? p.syntax
+        : (p.initializer ??
+          (p.kind === "ShorthandPropertyAssignment" ? p.name : null));
+    return value ? [value] : [];
+  });
+}
+
+async function functionBody(
+  ctx: RuleContext,
+  target: SyntaxRef,
+  seen = new Set<string>(),
+): Promise<SyntaxRef | null> {
+  if (seen.has(target.handleId)) return null;
+  seen.add(target.handleId);
+  const [node] = await ctx.syntaxOf([target], {
+    select: { body: true, initializer: true },
+  });
+  if (node?.body) return node.body;
+  if (node?.initializer) return functionBody(ctx, node.initializer, seen);
+  const [binding] = await ctx.resolveDeclarations([target], {
+    select: { syntax: true },
+  });
+  return binding?.syntax ? functionBody(ctx, binding.syntax, seen) : null;
+}
+
+/** Read the callback fields the CLI contract actually invokes, including fields introduced by object spread. */
+async function contractCallbacks(
+  ctx: RuleContext,
+  name: string | null,
+  definition: SyntaxRef,
+) {
+  if (name === "command") return propertyValues(ctx, definition, ["outputs"]);
+  if (name === "atomic" || name === "stream")
+    return propertyValues(ctx, definition, ["handler"]);
+  if (name !== "text") return [];
+  const presenters = await propertyValues(ctx, definition, [
+    "success",
+    "failures",
+    "terminal",
+    "records",
+  ]);
+  const callbacks: SyntaxRef[] = [];
+  for (const presenter of presenters) {
+    if (await functionBody(ctx, presenter)) callbacks.push(presenter);
+    else callbacks.push(...(await propertyValues(ctx, presenter)));
+  }
+  return callbacks;
+}
+
+// The contract calls a registered handler with context supplied at runtime. Query the handler's own
+// expressions directly and follow its resolved calls with their actual arguments.
+async function callbackSites(
+  ctx: RuleContext,
+  body: SyntaxRef,
+  accessedProperties?: ReadonlySet<string>,
+) {
+  const [scope] = await ctx.syntaxOf([body], { select: { location: true } });
+  const calls: CallRef[] = [];
+  const accesses: Site[] = [];
+  if (!scope?.location) return { calls, accesses };
+  const nodes = await ctx.findSyntax({
+    range: scope.location,
+    kinds: [
+      "FunctionDeclaration",
+      "ArrowFunction",
+      "MethodDeclaration",
+      "FunctionExpression",
+      "CallExpression",
+      "PropertyAccessExpression",
+    ],
+  });
+  const nested = nodes.filter(
+    (n) => n.kind !== "CallExpression" && n.kind !== "PropertyAccessExpression",
+  );
+  const direct = nodes.filter(
+    (n) =>
+      !nested.some(
+        (f) =>
+          f.location.start <= n.location.start &&
+          f.location.end >= n.location.end,
+      ),
+  );
+  for (const row of await ctx.resolveCalls(
+    direct.filter((n) => n.kind === "CallExpression").map((n) => n.ref),
+  )) {
+    if (row.call) calls.push(row.call);
+  }
+  if (accessedProperties) {
+    const members = direct.filter(
+      (n) => n.kind === "PropertyAccessExpression" && n.name,
+    );
+    const names = await ctx.syntaxOf(
+      members.flatMap((n) => (n.name ? [n.name] : [])),
+      { select: { text: true } },
+    );
+    for (const [index, node] of members.entries()) {
+      if (accessedProperties.has(names[index]?.text ?? ""))
+        accesses.push({ target: node.ref, location: node.location });
+    }
+  }
+  return { calls, accesses };
+}
 
 /** Finds calls reachable from exported runCli entries and, when requested, accesses to named properties. */
 export async function reachableCliSites(
@@ -51,109 +182,80 @@ export async function reachableCliSites(
     return [];
   }
 
-  const reachable = await ctx.callEffects({
-    targets: roots,
+  const effectOptions = {
     followCallbacks: true,
     includeReads: accessedProperties !== undefined,
     includeWrites: accessedProperties !== undefined,
-  });
-  const reachableCalls = new Map(
-    reachable.flatMap(({ calls }) =>
-      calls.map((call) => [call.handleId, call] as const),
-    ),
-  );
-  const callSites = await ctx.projectCalls([...reachableCalls.values()], {
-    select: { callee: true, location: true, signature: true },
-  });
-  const sites = callSites.flatMap(({ callee, location, signature }) =>
-    callee === null ? [] : [{ target: callee, location, signature }],
-  );
-  const declarations = await ctx.resolveDeclarations(
-    sites.map(({ target }) => target),
-    { select: { name: true, location: true } },
-  );
-
-  // The CLI contract executes the factories and handlers passed to its command builder.
-  // Its public declarations describe their types but do not expose the factory bodies.
-  const callbacks: SyntaxRef[] = [];
-  for (const [index, site] of sites.entries()) {
-    const declaration = declarations[index];
-    if (
-      declaration?.name === "command" &&
-      declaration.location?.file.includes(
-        "/@boringparts/cli-contract/dist/",
-      ) === true
-    ) {
-      const members = await ctx.findSyntax({
-        kinds: [
-          "ArrowFunction",
-          "FunctionExpression",
-          "MethodDeclaration",
-          "PropertyAssignment",
-          "ShorthandPropertyAssignment",
-        ],
-        range: {
-          file: site.location.file,
-          start: site.location.start,
-          end: site.location.end,
-        },
-      });
-      for (const member of members) {
-        if (
-          member.kind === "PropertyAssignment" ||
-          member.kind === "ShorthandPropertyAssignment"
-        ) {
-          if (!/^(?:handler|["']handler["'])\s*(?::|$)/u.test(member.text))
-            continue;
-          const target = member.initializer ?? member.name;
-          if (target) callbacks.push(target);
-        } else {
-          callbacks.push(member.ref);
-        }
+  };
+  const effects = await ctx.callEffects({ targets: roots, ...effectOptions });
+  const calls = new Map<string, CallRef>();
+  const sites: Site[] = [];
+  function addEffects(results: typeof effects) {
+    for (const result of results) {
+      for (const call of result.calls) calls.set(call.handleId, call);
+      for (const effect of result.effects) {
+        if (accessedProperties?.has(effect.propertyName))
+          sites.push({
+            target: effect.targetSyntax,
+            location: effect.location,
+          });
       }
     }
   }
-  const callbackEffects =
-    callbacks.length === 0
-      ? []
-      : await ctx.callEffects({
-          targets: callbacks,
-          followCallbacks: true,
-          includeReads: accessedProperties !== undefined,
-          includeWrites: accessedProperties !== undefined,
-        });
-  const callbackCalls = new Map(
-    callbackEffects.flatMap(({ calls }) =>
-      calls
-        .filter((call) => !reachableCalls.has(call.handleId))
-        .map((call) => [call.handleId, call] as const),
-    ),
-  );
-  const callbackSites = await ctx.projectCalls([...callbackCalls.values()], {
-    select: { callee: true, location: true, signature: true },
-  });
-  const accesses = [...reachable, ...callbackEffects].flatMap(({ effects }) =>
-    effects
-      .filter(({ propertyName }) => accessedProperties?.has(propertyName))
-      .map(({ targetSyntax, location }) => ({
-        signature: null,
-        target: targetSyntax,
-        location,
-      })),
-  );
-  const otherSites = [
-    ...callbackSites.flatMap(({ callee, location, signature }) =>
-      callee === null ? [] : [{ target: callee, location, signature }],
-    ),
-    ...accesses,
-  ];
-  const otherDeclarations = await ctx.resolveDeclarations(
-    otherSites.map(({ target }) => target),
+  addEffects(effects);
+  const examined = new Set<string>();
+  const bodies = new Set<string>();
+  while (calls.size > examined.size) {
+    const batch = [...calls.values()].filter((c) => !examined.has(c.handleId));
+    const projected = await ctx.projectCalls(batch, {
+      select: { callee: true, location: true, arguments: true },
+    });
+    const selected = projected.flatMap((c) =>
+      c.callee
+        ? [{ target: c.callee, location: c.location, argument: c.arguments[0] }]
+        : [],
+    );
+    const declarations = await ctx.resolveDeclarations(
+      selected.map((s) => s.target),
+      { select: { name: true, location: true } },
+    );
+    for (const call of batch) examined.add(call.handleId);
+    for (const [index, site] of selected.entries()) {
+      sites.push(site);
+      const binding = declarations[index];
+      if (
+        !site.argument ||
+        !binding?.location?.file.includes("/@boringparts/cli-contract/dist/")
+      )
+        continue;
+      for (const target of await contractCallbacks(
+        ctx,
+        binding.name,
+        site.argument,
+      )) {
+        const body = await functionBody(ctx, target);
+        if (!body || bodies.has(body.handleId)) continue;
+        bodies.add(body.handleId);
+        const direct = await callbackSites(ctx, body, accessedProperties);
+        sites.push(...direct.accesses);
+        for (const call of direct.calls) calls.set(call.handleId, call);
+        const resolved = await ctx.calleesOf(direct.calls);
+        const follow = resolved
+          .filter((result) => result.resolvedTargets.length > 0)
+          .map((result) => result.call);
+        if (follow.length)
+          addEffects(
+            await ctx.callEffects({ targets: follow, ...effectOptions }),
+          );
+      }
+    }
+  }
+  const declarations = await ctx.resolveDeclarations(
+    sites.map((s) => s.target),
     { select: { name: true, location: true } },
   );
-  const allDeclarations = [...declarations, ...otherDeclarations];
-  return [...sites, ...otherSites].map((site, index) => ({
+  return sites.map((site, index) => ({
     ...site,
-    declaration: allDeclarations[index],
+    declaration: declarations[index],
   }));
 }

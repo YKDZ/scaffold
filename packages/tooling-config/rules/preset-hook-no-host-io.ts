@@ -2,6 +2,7 @@ import {
   defineRule,
   type RuleContext,
   type DiagnosticLocation,
+  type SyntaxRef,
 } from "@boringparts/verule";
 
 const presetSources = /^packages\/presets\/src\//u;
@@ -17,10 +18,10 @@ function contains(
   );
 }
 
-async function presetRegistrationScopes(
+async function registeredHooks(
   ctx: RuleContext,
   files: readonly string[],
-): Promise<readonly DiagnosticLocation[]> {
+): Promise<readonly SyntaxRef[]> {
   const declarations = await ctx.findSyntax({
     files,
     kinds: ["VariableDeclaration", "PropertyAssignment"],
@@ -49,37 +50,85 @@ async function presetRegistrationScopes(
   const seen = new Set(
     scopes.map(({ file, start, end }) => `${file}:${start}:${end}`),
   );
-  // A preset can be defined separately and referenced by the registration list.
+  const hooks: SyntaxRef[] = [];
+  // Follow separately declared presets and nodes only through the catalog's structural fields.
   for (const scope of scopes) {
-    const identifiers = await ctx.findSyntax({
-      kinds: ["Identifier"],
-      range: { file: scope.file, start: scope.start, end: scope.end },
+    const properties = await ctx.findSyntax({
+      kinds: [
+        "PropertyAssignment",
+        "ShorthandPropertyAssignment",
+        "MethodDeclaration",
+      ],
+      range: scope,
     });
+    const fieldNames = await ctx.syntaxOf(
+      properties.map((p) => p.name ?? p.ref),
+      { select: { text: true } },
+    );
+    const fields = properties.map((node, index) => ({
+      node,
+      name: fieldNames[index]?.text?.replace(/^["']|["']$/gu, ""),
+    }));
+    const unrelated = fields.filter(
+      ({ name }) =>
+        name !== "nodes" &&
+        name !== "singletonPackages" &&
+        name !== "referencePackage",
+    );
+    const inRegistration = (at: DiagnosticLocation) =>
+      !unrelated.some(({ node }) => contains(node.location, at));
+    for (const { node, name } of fields) {
+      if (name !== "referencePackage" || !inRegistration(node.location))
+        continue;
+      const value = node.initializer ?? node.name;
+      if (!value) continue;
+      const [type] = await ctx.typeAt([value]);
+      if (!type) continue;
+      const [shape] = await ctx.projectTypes([type.ref], {
+        select: { properties: true },
+      });
+      const members = (shape?.properties ?? []).flatMap((p) =>
+        (p.name === "environment" || p.name === "transformFiles") &&
+        p.declaration
+          ? [p.declaration]
+          : [],
+      );
+      for (const member of await ctx.syntaxOf(members, {
+        select: { kind: true, name: true, initializer: true },
+      })) {
+        const hook =
+          member.kind === "MethodDeclaration"
+            ? member.syntax
+            : (member.initializer ??
+              (member.kind === "ShorthandPropertyAssignment"
+                ? member.name
+                : null));
+        if (hook) hooks.push(hook);
+      }
+    }
+    const ids = await ctx.findSyntax({ kinds: ["Identifier"], range: scope });
     const bindings = await ctx.resolveDeclarations(
-      identifiers.map(({ ref }) => ref),
-      {
-        select: { kind: true, location: true },
-      },
+      ids.filter((n) => inRegistration(n.location)).map((n) => n.ref),
+      { select: { kind: true, location: true } },
     );
     for (const { kind, location } of bindings) {
       if (
         (kind !== "VariableDeclaration" && kind !== "FunctionDeclaration") ||
-        location === null ||
+        !location ||
         !presetSources.test(location.file)
-      ) {
+      )
         continue;
-      }
       const key = `${location.file}:${location.start}:${location.end}`;
       if (
         !seen.has(key) &&
-        !scopes.some((already) => contains(already, location))
+        !scopes.some((current) => contains(current, location))
       ) {
         seen.add(key);
         scopes.push(location);
       }
     }
   }
-  return scopes;
+  return hooks;
 }
 
 export const presetHookNoHostIo = defineRule({
@@ -93,38 +142,7 @@ export const presetHookNoHostIo = defineRule({
     if (files.length === 0) {
       return;
     }
-    const scopes = await presetRegistrationScopes(ctx, files);
-    const properties = await ctx.findSyntax({
-      files,
-      kinds: [
-        "PropertyAssignment",
-        "MethodDeclaration",
-        "ShorthandPropertyAssignment",
-      ],
-      textIncludes: ["transformFiles", "environment"],
-    });
-    const hooks = properties.flatMap((property) => {
-      const { text } = property;
-      if (!scopes.some((scope) => contains(scope, property.location))) {
-        return [];
-      }
-      if (
-        !/^(?:["'](?:transformFiles|environment)["']|transformFiles|environment)\s*(?:[:(]|$)/u.test(
-          text,
-        ) ||
-        /^(?:["']environment["']|environment)\s*:\s*\{/u.test(text)
-      ) {
-        return [];
-      }
-      if (property.kind === "MethodDeclaration") {
-        return [property.ref];
-      }
-      const target =
-        property.kind === "ShorthandPropertyAssignment"
-          ? property.name
-          : property.initializer;
-      return target === undefined ? [] : [target];
-    });
+    const hooks = await registeredHooks(ctx, files);
     if (hooks.length === 0) {
       return;
     }

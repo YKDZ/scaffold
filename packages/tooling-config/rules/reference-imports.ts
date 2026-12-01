@@ -226,7 +226,9 @@ export const referenceDeclareSiblingDependencies = defineRule({
       const name = packageName(dependency.specifier);
       if (
         directory === undefined ||
-        name?.startsWith("@ykdz/reference-") !== true
+        name?.startsWith("@ykdz/reference-") !== true ||
+        (dependency.status === "resolved" &&
+          referenceDirectory(dependency.targetFile) === undefined)
       ) {
         continue;
       }

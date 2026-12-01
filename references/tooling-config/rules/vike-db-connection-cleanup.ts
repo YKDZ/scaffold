@@ -2,8 +2,10 @@ import {
   defineRule,
   type RuleContext,
   type BranchEdgeInfo,
+  type DiagnosticLocation,
   type SyntaxNodeResult,
 } from "@boringparts/verule";
+import ts from "typescript";
 
 import {
   functionKinds,
@@ -36,7 +38,11 @@ async function isUsingInitializer(ctx: RuleContext, call: SyntaxNodeResult) {
   );
 }
 
-async function explicitExits(ctx: RuleContext, scope: SyntaxNodeResult) {
+async function explicitExits(
+  ctx: RuleContext,
+  scope: SyntaxNodeResult,
+  callAt?: DiagnosticLocation,
+) {
   const nodes = await ctx.findSyntax({ range: scope.location });
   const nested = nodes.filter(
     (node) =>
@@ -62,12 +68,62 @@ async function explicitExits(ctx: RuleContext, scope: SyntaxNodeResult) {
   return nodes.filter(
     (node) =>
       (node.kind === "ReturnStatement" ||
-        (node.kind === "ThrowStatement" &&
+        ((node.kind === "ThrowStatement" ||
+          (node.kind === "CallExpression" &&
+            node.location.start === callAt?.start &&
+            node.location.end === callAt?.end &&
+            node.location.file === callAt?.file)) &&
           !tryBlocks.some((block) =>
             contains(block.location, node.location),
           ))) &&
       !nested.some((fn) => contains(fn.location, node.location)),
   );
+}
+
+/** A successful handoff cannot cover a preceding call that exits through a first-party throw. */
+async function callThrowsBeforeHandoff(
+  ctx: RuleContext,
+  scope: SyntaxNodeResult,
+  at: DiagnosticLocation | undefined,
+  mayThrowSites: readonly DiagnosticLocation[],
+) {
+  if (!at) return false;
+  const call = (await explicitExits(ctx, scope, at)).find(
+    (node) => node.kind === "CallExpression",
+  );
+  if (!call) return false;
+  const [result] = await ctx.resolveImplementations([call.ref]);
+  if (result?.status !== "resolved") return false;
+  const { declaration, location } = result.implementation;
+  if (!mayThrowSites.some((site) => contains(location, site))) return false;
+  const [implementation] = await ctx.syntaxOf([declaration], {
+    select: { body: true },
+  });
+  if (!implementation?.body) return false;
+  // A declaration map can resolve a body outside the active project's syntax search.
+  const [body] = await ctx.syntaxOf([implementation.body], {
+    select: { text: true },
+  });
+  if (!body?.text) return false;
+  const source = ts.createSourceFile(
+    location.file,
+    body.text,
+    ts.ScriptTarget.Latest,
+  );
+  function canThrow(node: ts.Node): boolean {
+    if (ts.isThrowStatement(node)) return true;
+    if (ts.isFunctionLike(node)) return false;
+    if (ts.isTryStatement(node) && node.catchClause) {
+      return (
+        canThrow(node.catchClause.block) ||
+        Boolean(node.finallyBlock && canThrow(node.finallyBlock))
+      );
+    }
+    return Boolean(
+      ts.forEachChild(node, (child) => canThrow(child) || undefined),
+    );
+  }
+  return canThrow(source);
 }
 
 async function applicationReturns(
@@ -216,7 +272,19 @@ async function checkCleanup(
       );
       if (!closed.some(Boolean)) unclosed.push(exit);
     }
-    if (unclosed.length === 0) return;
+    if (unclosed.length === 0) {
+      const implicit = cleanup.implicitExceptions;
+      if (
+        implicit.status !== "disproved" ||
+        !(await callThrowsBeforeHandoff(
+          ctx,
+          scope,
+          implicit.counterexamplePath.at(-2)?.location,
+          implicit.mayThrowSites,
+        ))
+      )
+        return;
+    }
   }
   ctx.report({
     at: call.location,
