@@ -4,7 +4,12 @@ import { drizzleRowProjectionRule } from "@ykdz/reference-tooling-config/rules/d
 import { packageFsBoundary } from "@ykdz/reference-tooling-config/rules/package-fs-boundary";
 import { vikeServerInvariantsRule } from "@ykdz/reference-tooling-config/rules/vike-server-invariants";
 
-import { referenceIsolationAndPureTransforms } from "./rules/reference-isolation-and-pure-transforms.ts";
+import { presetHookNoHostIo } from "./rules/preset-hook-no-host-io.ts";
+import {
+  referenceDeclareSiblingDependencies,
+  referenceImportSiblingsByPackageName,
+  referenceNoGeneratorDependencies,
+} from "./rules/reference-imports.ts";
 
 export default defineConfig({
   projects: [
@@ -27,7 +32,10 @@ export default defineConfig({
     "references/workspace-root/tsconfig.json",
   ],
   rules: [
-    referenceIsolationAndPureTransforms,
+    presetHookNoHostIo,
+    referenceNoGeneratorDependencies,
+    referenceImportSiblingsByPackageName,
+    referenceDeclareSiblingDependencies,
     cliStdioPurity,
     drizzleRowProjectionRule,
     packageFsBoundary,
