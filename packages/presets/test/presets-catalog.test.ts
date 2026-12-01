@@ -82,13 +82,15 @@ void describe("@ykdz/presets catalog and policy isolation", () => {
       "packages/migrations/tsconfig.json",
       "packages/deployment/tsconfig.json",
     ];
+    const cliRules = ["cli-no-global-output", "cli-no-process-exit"] as const;
     const vikeRules = [
       "drizzle-row-projection",
       "package-fs-boundary",
       "vike-server-invariants",
     ] as const;
     const ruleNames = {
-      "cli-stdio-purity": "cliStdioPurity",
+      "cli-no-global-output": "cliNoGlobalOutput",
+      "cli-no-process-exit": "cliNoProcessExit",
       "drizzle-row-projection": "drizzleRowProjectionRule",
       "package-fs-boundary": "packageFsBoundary",
       "vike-server-invariants": "vikeServerInvariantsRule",
@@ -103,14 +105,14 @@ void describe("@ykdz/presets catalog and policy isolation", () => {
       [
         ["ts-cli"],
         ["packages/cli/tsconfig.json"],
-        ["cli-stdio-purity", "package-fs-boundary"],
+        [...cliRules, "package-fs-boundary"],
       ],
       [["rust-bin"], [], []],
       [["vike-app"], vikeProjects, vikeRules],
       [
         ["vike-app", "ts-cli"],
         [...vikeProjects, "packages/cli/tsconfig.json"],
-        ["cli-stdio-purity", ...vikeRules],
+        [...cliRules, ...vikeRules],
       ],
     ] as const) {
       const preset = presetSpecs.join("+");
@@ -156,6 +158,11 @@ void describe("@ykdz/presets catalog and policy isolation", () => {
           .map(({ path }) => path.slice(`${tooling}/rules/`.length, -3))
           .sort(),
         expectedRules,
+        preset,
+      );
+      assert.equal(
+        entries.some(({ path }) => path === `${tooling}/cli-call-sites.ts`),
+        presetSpecs.some((spec) => spec === "ts-cli"),
         preset,
       );
       const manifest = JSON.parse(

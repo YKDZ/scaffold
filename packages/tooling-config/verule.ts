@@ -1,5 +1,6 @@
 import { defineConfig } from "@boringparts/verule";
-import { cliStdioPurity } from "@ykdz/reference-tooling-config/rules/cli-stdio-purity";
+import { cliNoGlobalOutput } from "@ykdz/reference-tooling-config/rules/cli-no-global-output";
+import { cliNoProcessExit } from "@ykdz/reference-tooling-config/rules/cli-no-process-exit";
 import { drizzleRowProjectionRule } from "@ykdz/reference-tooling-config/rules/drizzle-row-projection";
 import { packageFsBoundary } from "@ykdz/reference-tooling-config/rules/package-fs-boundary";
 import { vikeServerInvariantsRule } from "@ykdz/reference-tooling-config/rules/vike-server-invariants";
@@ -28,7 +29,8 @@ export default defineConfig({
   ],
   rules: [
     referenceIsolationAndPureTransforms,
-    cliStdioPurity,
+    cliNoGlobalOutput,
+    cliNoProcessExit,
     drizzleRowProjectionRule,
     packageFsBoundary,
     vikeServerInvariantsRule,

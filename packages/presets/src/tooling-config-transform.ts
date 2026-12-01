@@ -12,7 +12,8 @@ const vikeReferences = new Set([
 ]);
 
 const rules = [
-  { id: "cli-stdio-purity", name: "cliStdioPurity", appliesTo: "cli" },
+  { id: "cli-no-global-output", name: "cliNoGlobalOutput", appliesTo: "cli" },
+  { id: "cli-no-process-exit", name: "cliNoProcessExit", appliesTo: "cli" },
   {
     id: "drizzle-row-projection",
     name: "drizzleRowProjectionRule",
@@ -74,6 +75,7 @@ export function createToolingConfigTransform(
         delete manifest.exports[`./rules/${rule.id}`];
       }
     }
+    if (!features.cli) projected.delete("cli-call-sites.ts");
     if (!hasVike) {
       delete manifest.devDependencies["@tssae/drizzle"];
       delete manifest.devDependencies["@tssae/zod"];
