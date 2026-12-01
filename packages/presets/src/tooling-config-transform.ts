@@ -12,7 +12,8 @@ const vikeReferences = new Set([
 ]);
 
 const rules = [
-  { id: "cli-stdio-purity", name: "cliStdioPurity", appliesTo: "cli" },
+  { id: "cli-no-global-output", name: "cliNoGlobalOutput", appliesTo: "cli" },
+  { id: "cli-no-process-exit", name: "cliNoProcessExit", appliesTo: "cli" },
   {
     id: "drizzle-row-projection",
     name: "drizzleRowProjectionRule",
@@ -24,8 +25,18 @@ const rules = [
     appliesTo: "typescript",
   },
   {
-    id: "vike-server-invariants",
-    name: "vikeServerInvariantsRule",
+    id: "telefunc-validate-input-before-db-write",
+    name: "telefuncValidateInputBeforeDbWrite",
+    appliesTo: "vike",
+  },
+  {
+    id: "vike-before-hono-routes",
+    name: "vikeBeforeHonoRoutes",
+    appliesTo: "vike",
+  },
+  {
+    id: "vike-db-connection-cleanup",
+    name: "vikeDbConnectionCleanup",
     appliesTo: "vike",
   },
 ] as const;
@@ -74,7 +85,9 @@ export function createToolingConfigTransform(
         delete manifest.exports[`./rules/${rule.id}`];
       }
     }
+    if (!features.cli) projected.delete("cli-call-sites.ts");
     if (!hasVike) {
+      projected.delete("vike-analysis.ts");
       delete manifest.devDependencies["@tssae/drizzle"];
       delete manifest.devDependencies["@tssae/zod"];
       delete manifest.devDependencies.typescript;

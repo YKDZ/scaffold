@@ -9,10 +9,13 @@
     "./oxfmt": "./oxfmt.config.ts",
     "./oxlint": "./oxlint.config.ts",
     "./verule": "./verule.ts",
-    "./rules/cli-stdio-purity": "./rules/cli-stdio-purity.ts",
+    "./rules/cli-no-global-output": "./rules/cli-no-global-output.ts",
+    "./rules/cli-no-process-exit": "./rules/cli-no-process-exit.ts",
     "./rules/drizzle-row-projection": "./rules/drizzle-row-projection.ts",
     "./rules/package-fs-boundary": "./rules/package-fs-boundary.ts",
-    "./rules/vike-server-invariants": "./rules/vike-server-invariants.ts"
+    "./rules/telefunc-validate-input-before-db-write": "./rules/telefunc-validate-input-before-db-write.ts",
+    "./rules/vike-before-hono-routes": "./rules/vike-before-hono-routes.ts",
+    "./rules/vike-db-connection-cleanup": "./rules/vike-db-connection-cleanup.ts"
   },
   "scripts": {
     "format:check": "oxfmt --list-different .",

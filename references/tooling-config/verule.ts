@@ -1,16 +1,22 @@
 import { defineConfig } from "@boringparts/verule";
 
-import { cliStdioPurity } from "./rules/cli-stdio-purity.ts";
+import { cliNoGlobalOutput } from "./rules/cli-no-global-output.ts";
+import { cliNoProcessExit } from "./rules/cli-no-process-exit.ts";
 import { drizzleRowProjectionRule } from "./rules/drizzle-row-projection.ts";
 import { packageFsBoundary } from "./rules/package-fs-boundary.ts";
-import { vikeServerInvariantsRule } from "./rules/vike-server-invariants.ts";
+import { telefuncValidateInputBeforeDbWrite } from "./rules/telefunc-validate-input-before-db-write.ts";
+import { vikeBeforeHonoRoutes } from "./rules/vike-before-hono-routes.ts";
+import { vikeDbConnectionCleanup } from "./rules/vike-db-connection-cleanup.ts";
 
 export default defineConfig({
   projects: ["tsconfig.json", "packages/tooling-config/tsconfig.json"],
   rules: [
-    cliStdioPurity,
+    cliNoGlobalOutput,
+    cliNoProcessExit,
     drizzleRowProjectionRule,
     packageFsBoundary,
-    vikeServerInvariantsRule,
+    telefuncValidateInputBeforeDbWrite,
+    vikeBeforeHonoRoutes,
+    vikeDbConnectionCleanup,
   ],
 });

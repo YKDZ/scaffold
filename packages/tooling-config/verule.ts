@@ -1,8 +1,11 @@
 import { defineConfig } from "@boringparts/verule";
-import { cliStdioPurity } from "@ykdz/reference-tooling-config/rules/cli-stdio-purity";
+import { cliNoGlobalOutput } from "@ykdz/reference-tooling-config/rules/cli-no-global-output";
+import { cliNoProcessExit } from "@ykdz/reference-tooling-config/rules/cli-no-process-exit";
 import { drizzleRowProjectionRule } from "@ykdz/reference-tooling-config/rules/drizzle-row-projection";
 import { packageFsBoundary } from "@ykdz/reference-tooling-config/rules/package-fs-boundary";
-import { vikeServerInvariantsRule } from "@ykdz/reference-tooling-config/rules/vike-server-invariants";
+import { telefuncValidateInputBeforeDbWrite } from "@ykdz/reference-tooling-config/rules/telefunc-validate-input-before-db-write";
+import { vikeBeforeHonoRoutes } from "@ykdz/reference-tooling-config/rules/vike-before-hono-routes";
+import { vikeDbConnectionCleanup } from "@ykdz/reference-tooling-config/rules/vike-db-connection-cleanup";
 
 import { presetHookNoHostIo } from "./rules/preset-hook-no-host-io.ts";
 import {
@@ -36,9 +39,12 @@ export default defineConfig({
     referenceNoGeneratorDependencies,
     referenceImportSiblingsByPackageName,
     referenceDeclareSiblingDependencies,
-    cliStdioPurity,
+    cliNoGlobalOutput,
+    cliNoProcessExit,
     drizzleRowProjectionRule,
     packageFsBoundary,
-    vikeServerInvariantsRule,
+    telefuncValidateInputBeforeDbWrite,
+    vikeBeforeHonoRoutes,
+    vikeDbConnectionCleanup,
   ],
 });
