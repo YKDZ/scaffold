@@ -11,28 +11,82 @@ async function propertyValues(
   ctx: RuleContext,
   value: SyntaxRef,
   names?: readonly string[],
-) {
+  seen = new Set<string>(),
+): Promise<SyntaxRef[]> {
+  if (seen.has(value.handleId)) return [];
+  const visited = new Set(seen).add(value.handleId);
   const [type] = await ctx.typeAt([value]);
   if (!type) return [];
   const [shape] = await ctx.projectTypes([type.ref], {
     select: { properties: true },
   });
-  const properties = await ctx.syntaxOf(
-    (shape?.properties ?? []).flatMap((p) =>
-      p.declaration && (!names || names.includes(p.name))
-        ? [p.declaration]
-        : [],
-    ),
-    { select: { kind: true, initializer: true, name: true } },
+  const fields = (shape?.properties ?? []).filter(
+    (field) => field.declaration && (!names || names.includes(field.name)),
   );
-  return properties.flatMap((p) => {
-    const value =
-      p.kind === "MethodDeclaration"
-        ? p.syntax
-        : (p.initializer ??
-          (p.kind === "ShorthandPropertyAssignment" ? p.name : null));
-    return value ? [value] : [];
-  });
+  const members = await ctx.syntaxOf(
+    fields.flatMap((field) => (field.declaration ? [field.declaration] : [])),
+    { select: { kind: true, name: true, initializer: true } },
+  );
+  const values: SyntaxRef[] = [];
+  for (const [index, member] of members.entries()) {
+    const field = fields[index];
+    const source =
+      member.kind === "MethodDeclaration"
+        ? member.syntax
+        : (member.initializer ??
+          (member.kind === "ShorthandPropertyAssignment" ? member.name : null));
+    if (source) values.push(source);
+    else if (field && member.kind === "PropertySignature") {
+      // An annotation can hide the concrete initializer, including one supplied by object spread.
+      const [instance] = await ctx.resolveInstances([value]);
+      if (instance?.status !== "proved") continue;
+      for (const { originSyntax } of instance.instances) {
+        if (!originSyntax) continue;
+        if (originSyntax.handleId !== value.handleId) {
+          values.push(
+            ...(await propertyValues(ctx, originSyntax, [field.name], visited)),
+          );
+          continue;
+        }
+        const [literal] = await ctx.syntaxOf([originSyntax], {
+          select: { kind: true, location: true },
+        });
+        if (literal?.kind !== "ObjectLiteralExpression" || !literal.location)
+          continue;
+        const nodes = await ctx.findSyntax({ range: literal.location });
+        const nested = nodes.filter(
+          (node) =>
+            node.kind === "ObjectLiteralExpression" &&
+            node.ref.handleId !== originSyntax.handleId,
+        );
+        // Later spreads take precedence. Nested object literals describe other values.
+        for (const spread of nodes
+          .filter((node) => node.kind === "SpreadAssignment")
+          .reverse()) {
+          if (
+            !spread.expression ||
+            nested.some(
+              (node) =>
+                node.location.start <= spread.location.start &&
+                node.location.end >= spread.location.end,
+            )
+          )
+            continue;
+          const resolved = await propertyValues(
+            ctx,
+            spread.expression,
+            [field.name],
+            visited,
+          );
+          if (resolved.length) {
+            values.push(...resolved);
+            break;
+          }
+        }
+      }
+    }
+  }
+  return values;
 }
 
 async function functionBody(
@@ -43,10 +97,18 @@ async function functionBody(
   if (seen.has(target.handleId)) return null;
   seen.add(target.handleId);
   const [node] = await ctx.syntaxOf([target], {
-    select: { body: true, initializer: true },
+    select: { body: true, initializer: true, kind: true },
   });
   if (node?.body) return node.body;
   if (node?.initializer) return functionBody(ctx, node.initializer, seen);
+  if (node?.kind === "PropertyAccessExpression") {
+    const [value] = await ctx.resolveInstances([target]);
+    if (value?.status === "proved" && value.instances.length === 1) {
+      const origin = value.instances[0].originSyntax;
+      if (origin && !seen.has(origin.handleId))
+        return functionBody(ctx, origin, seen);
+    }
+  }
   const [binding] = await ctx.resolveDeclarations([target], {
     select: { syntax: true },
   });

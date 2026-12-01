@@ -82,17 +82,29 @@ async function registeredHooks(
         continue;
       const value = node.initializer ?? node.name;
       if (!value) continue;
-      const [type] = await ctx.typeAt([value]);
-      if (!type) continue;
-      const [shape] = await ctx.projectTypes([type.ref], {
-        select: { properties: true },
-      });
-      const members = (shape?.properties ?? []).flatMap((p) =>
-        (p.name === "environment" || p.name === "transformFiles") &&
-        p.declaration
-          ? [p.declaration]
-          : [],
+      // A ReferencePackage annotation describes the interface, while its allocation carries the hooks.
+      const [instance] = await ctx.resolveInstances([value]);
+      const origins =
+        instance?.status === "proved"
+          ? instance.instances.flatMap(({ originSyntax }) =>
+              originSyntax ? [originSyntax] : [],
+            )
+          : [];
+      const types = await ctx.typeAt(origins.length ? origins : [value]);
+      const shapes = await ctx.projectTypes(
+        types.map((type) => type.ref),
+        {
+          select: { properties: true },
+        },
       );
+      const members = shapes
+        .flatMap((shape) => shape.properties)
+        .flatMap((p) =>
+          (p.name === "environment" || p.name === "transformFiles") &&
+          p.declaration
+            ? [p.declaration]
+            : [],
+        );
       for (const member of await ctx.syntaxOf(members, {
         select: { kind: true, name: true, initializer: true },
       })) {
