@@ -1,6 +1,6 @@
 {
   "name": "@ykdz/scaffold",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": false,
   "description": "Project template generator for ykdz starter monorepos.",
   "keywords": [

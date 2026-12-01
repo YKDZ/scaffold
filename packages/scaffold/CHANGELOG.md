@@ -1,5 +1,19 @@
 # 变更记录
 
+## 0.2.1
+
+新生成的项目按子包启用 Verule 规则。以下旧 ID 已拆分，每项约束可单独运行和豁免。
+
+| 旧 ID                    | 新 ID                                     | 检查内容                                           |
+| ------------------------ | ----------------------------------------- | -------------------------------------------------- |
+| `cli-stdio-purity`       | `cli-no-global-output`                    | `runCli` 调用链绕过注入的输出接口                  |
+| `cli-stdio-purity`       | `cli-no-process-exit`                     | `runCli` 调用链直接退出进程                        |
+| `vike-server-invariants` | `telefunc-validate-input-before-db-write` | Telefunc 入参未经校验就写入数据库                  |
+| `vike-server-invariants` | `vike-before-hono-routes`                 | 同一 Hono 实例先注册业务路由，再挂载 Vike          |
+| `vike-server-invariants` | `vike-db-connection-cleanup`              | 局部数据库连接在退出时既未关闭，也未交给返回的应用 |
+
+已有项目可自行同步这些规则。同步时，按调用点的实际用途更新 `verule-ignore-next-code-line` 的规则 ID，将 `verule check --rule` 的参数换成要检查的新 ID，并把配置中的规则导入路径改为对应的 `./rules/<新 ID>.ts`。从工具配置包导入时，使用对应的 `/rules/<新 ID>` 子路径。
+
 ## 0.2.0
 
 - 生成仓的 `pnpm check` 统一运行根 Verule 门禁，按预设启用文件系统边界、CLI 标准流、Drizzle 列投影和 Vike 服务端规则。
