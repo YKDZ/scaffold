@@ -1,12 +1,12 @@
-# syntax=docker/dockerfile:1.27
+# syntax=docker/dockerfile:1.29
 
 ARG DEPLOYMENT_BUILD_ID="local"
 
-FROM node:26.13.1-bookworm-slim AS base
+FROM node:26.14.0-bookworm-slim AS base
 ARG APPLICATION_PACKAGE_NAME
 ARG DATABASE_PACKAGE_NAME
 ARG MIGRATION_PACKAGE_NAME
-COPY --from=ghcr.io/pnpm/pnpm:12.21.0 /opt/pnpm /opt/pnpm
+COPY --from=ghcr.io/pnpm/pnpm:12.25.1 /opt/pnpm /opt/pnpm
 RUN for bin in pnpm pn pnpx pnx; do ln -s "/opt/pnpm/pnpm" "/usr/local/bin/$bin"; done
 WORKDIR /repo
 COPY package.json ./
@@ -34,7 +34,7 @@ RUN pnpm exec turbo run build --filter="$APPLICATION_PACKAGE_NAME" --filter="$MI
 RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store pnpm --config.inject-workspace-packages=true --filter "$APPLICATION_PACKAGE_NAME" deploy --prod /runtime-deploy
 RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store pnpm --config.inject-workspace-packages=true --filter "$MIGRATION_PACKAGE_NAME" deploy --prod /migration-deploy
 
-FROM node:26.13.1-bookworm-slim AS application-runtime
+FROM node:26.14.0-bookworm-slim AS application-runtime
 ARG APPLICATION_PACKAGE_PATH
 ENV NODE_ENV="production"
 WORKDIR /app
