@@ -128,7 +128,10 @@ void describe("rust-bin preset", () => {
         readFileSync(path.join(crateDir, "rust-toolchain.toml"), "utf8"),
       ) as { toolchain: { channel: string } };
       assert.ok(toolchain.channel);
-      assert.equal(devcontainerJson.build.args.RUST_TOOLCHAIN, toolchain.channel);
+      assert.equal(
+        devcontainerJson.build.args.RUST_TOOLCHAIN,
+        toolchain.channel,
+      );
       assert.equal(devcontainerJson.containerEnv?.RUST_BACKTRACE, "1");
 
       const dockerfile = readFileSync(
