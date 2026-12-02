@@ -3,7 +3,7 @@
   "build": {
     "dockerfile": "Dockerfile",
     "args": {
-      "RUST_TOOLCHAIN": "1.100.0"
+      "RUST_TOOLCHAIN": "1.100.1"
     }
   },
   "features": {

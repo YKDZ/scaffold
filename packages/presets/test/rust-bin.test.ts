@@ -124,7 +124,11 @@ void describe("rust-bin preset", () => {
         readonly build: { readonly args: Record<string, string> };
         readonly containerEnv?: Record<string, string>;
       };
-      assert.equal(devcontainerJson.build.args.RUST_TOOLCHAIN, "1.100.0");
+      const { toolchain } = parseToml(
+        readFileSync(path.join(crateDir, "rust-toolchain.toml"), "utf8"),
+      ) as { toolchain: { channel: string } };
+      assert.ok(toolchain.channel);
+      assert.equal(devcontainerJson.build.args.RUST_TOOLCHAIN, toolchain.channel);
       assert.equal(devcontainerJson.containerEnv?.RUST_BACKTRACE, "1");
 
       const dockerfile = readFileSync(
