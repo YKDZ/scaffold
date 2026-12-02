@@ -66,5 +66,7 @@ jobs:
         run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Publish packed versions
         uses: changesets/action/publish@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
+        env:
+          PNPM_CONFIG_PUBLISH_WAIT_TIMEOUT: "1200000"
         with:
           pack-dir-artifact-id: ${{ needs.pack.outputs.pack-dir-artifact-id }}
