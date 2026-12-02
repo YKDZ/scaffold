@@ -167,7 +167,7 @@ async function createWorkspace(
         name: "task-gates-fixture",
         private: true,
         type: "module",
-        packageManager: "pnpm@12.21.0",
+        packageManager: "pnpm@12.25.1",
         scripts: {
           check: `${defaultEntryCommand} check`,
           "check:heavy": `${defaultEntryCommand} check:heavy`,

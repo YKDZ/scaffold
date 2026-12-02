@@ -1,5 +1,11 @@
 # 变更记录
 
+## 0.2.2
+
+- 新生成的项目使用 Node.js 26.14.0 和 pnpm 12.25.1 开发。公开 Node.js 库和 CLI 继续在 Node.js 24.0.0 上验收。
+- Web 预设将 Playwright 测试运行器和浏览器工具统一到 1.65.1，更新 Hono 至 4.13.23、Telefunc 至 0.4.1。Vike 部署镜像使用 Dockerfile 语法前端 1.29。
+- Rust 预设更新到 Rust 1.100.1 和 anyhow 1.0.105。生成仓的 CI 使用 actions/upload-artifact 7.0.2 上传诊断文件。
+
 ## 0.2.1
 
 新生成的项目按子包启用 Verule 规则。以下旧 ID 已拆分，每项约束可单独运行和豁免。
