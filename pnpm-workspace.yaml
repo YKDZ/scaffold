@@ -40,7 +40,7 @@ catalog:
   "@changesets/cli": 3.1.0
   "@devcontainers/cli": 0.91.0
   "@hono/node-server": ^2.1.11
-  "@playwright/test": 1.64.0
+  "@playwright/test": 1.65.1
   "@tailwindcss/vite": ^4.3.5
   "@tssae/drizzle": 0.1.0
   "@tssae/zod": 0.1.0
@@ -54,15 +54,15 @@ catalog:
   drizzle-kit: 1.0.0-rc.6
   drizzle-orm: 1.0.0-rc.6
   esbuild: ^0.28.2
-  hono: ^4.13.19
+  hono: ^4.13.23
   oxfmt: ^0.81.0
   oxlint: 1.96.0
   pinia: ^4.0.2
-  playwright: 1.64.0
+  playwright: 1.65.1
   smol-toml: ^1.8.0
   srvx: ^1.0.8
   tailwindcss: ^4.3.5
-  telefunc: ^0.3.1
+  telefunc: ^0.4.1
   tsrs: 7.1.0-beta.tsrs6
   turbo: 2.11.13
   typescript: npm:@typescript/typescript6@^6.0.2
