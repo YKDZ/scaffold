@@ -190,8 +190,8 @@ catalogs:
       specifier: ^0.6.0
       version: 0.6.0
     '@boringparts/verule':
-      specifier: 0.2.1
-      version: 0.2.1
+      specifier: 0.2.2
+      version: 0.2.2
     '@changesets/cli':
       specifier: 3.1.0
       version: 3.1.0
@@ -324,7 +324,7 @@ importers:
     devDependencies:
       '@boringparts/verule':
         specifier: 'catalog:'
-        version: 0.2.1
+        version: 0.2.2
       '@changesets/cli':
         specifier: 'catalog:'
         version: 3.1.0
@@ -437,7 +437,7 @@ importers:
     devDependencies:
       '@boringparts/verule':
         specifier: 'catalog:'
-        version: 0.2.1
+        version: 0.2.2
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
@@ -523,7 +523,7 @@ importers:
     devDependencies:
       '@boringparts/verule':
         specifier: 'catalog:'
-        version: 0.2.1
+        version: 0.2.2
       '@tssae/drizzle':
         specifier: 'catalog:'
         version: 0.1.0
@@ -936,7 +936,7 @@ importers:
     devDependencies:
       '@boringparts/verule':
         specifier: 'catalog:'
-        version: 0.2.1
+        version: 0.2.2
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
@@ -1042,8 +1042,8 @@ packages:
     resolution: {integrity: sha512-Ry/ppnJXEzuk7CEEJ8lWdSN9GUZghreXWknwp0s0Lg+ZrIake8p3Eu/D6qngvZvoHFhxUMX9psmpdlGmU/ygjg==}
     engines: {node: '>=24.0.0'}
 
-  '@boringparts/verule@0.2.1':
-    resolution: {integrity: sha512-cmBHDmTBOdJpTZDncods0VOzW+3Imf80YQQ8iYsO9WJ1JTN8Exh8lWtKev1vb6ZdSJ/jz8yK9pTcmSOyPsvt+g==}
+  '@boringparts/verule@0.2.2':
+    resolution: {integrity: sha512-a2myvX8JBhvfUpSAeJe43G6HwQKls62GRzmxyyhefYOOUsnmJZJbTwVkk4RAG3YAEDiNLJyy2l7/IottmIfqKQ==}
     engines: {node: '>=24.0.0'}
     hasBin: true
 
@@ -3397,6 +3397,10 @@ packages:
     resolution: {integrity: sha512-OX5Wd+9ztydra05OweLPeelJSkjaDH1vsUYXRqdhj8/wtoDxWcEGSxJbb5/yg6WJ2Png3xtQy9DaUx0QnV1rQg==}
     engines: {node: '>=24.0.0'}
 
+  tssae@0.2.3:
+    resolution: {integrity: sha512-WQhi0uqamMEpupVlS9B2AO83iaXrQShHNxqnaMHyWUu85Ip1bAijMoCY3EfKs6r8saOapYSHeHMZH5YPjXHsJg==}
+    engines: {node: '>=24.0.0'}
+
   turbo@2.11.13:
     resolution: {integrity: sha512-2EZ8StW6tqaj71HGF60oUOmJrPQHidmZ5dcwv2VORofya9JthVrfZhxbzRMx/QxjPwYi754i2h5RFsZSDzpnaQ==}
     hasBin: true
@@ -3718,10 +3722,10 @@ snapshots:
     dependencies:
       yaml: 2.9.1
 
-  '@boringparts/verule@0.2.1':
+  '@boringparts/verule@0.2.2':
     dependencies:
       '@boringparts/cli-contract': 0.7.0
-      tssae: 0.2.2
+      tssae: 0.2.3
       zod: 4.6.7
 
   '@brillout/import@0.2.6': {}
@@ -5327,6 +5331,8 @@ snapshots:
       '@tsrs/win32-x64': 7.1.0-beta.tsrs6
 
   tssae@0.2.2: {}
+
+  tssae@0.2.3: {}
 
   turbo@2.11.13:
     optionalDependencies:
