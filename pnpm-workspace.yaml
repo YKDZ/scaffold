@@ -58,7 +58,7 @@ catalog:
   oxfmt: ^0.81.0
   oxlint: 1.96.0
   pinia: ^4.0.2
-  playwright: 1.65.1
+  playwright: 1.65.2
   smol-toml: ^1.8.0
   srvx: ^1.0.8
   tailwindcss: ^4.3.5
