@@ -34,7 +34,7 @@ packages:
   - references/*
 
 catalog:
-  "@boringparts/cli-contract": 0.7.0
+  "@boringparts/cli-contract": 0.7.2
   "@boringparts/template": ^0.6.0
   "@boringparts/verule": 0.2.1
   "@changesets/cli": 3.1.0
