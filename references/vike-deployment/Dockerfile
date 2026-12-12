@@ -2,7 +2,7 @@
 
 ARG DEPLOYMENT_BUILD_ID="local"
 
-FROM node:26.14.0-bookworm-slim AS base
+FROM node:26.15.0-bookworm-slim AS base
 ARG APPLICATION_PACKAGE_NAME
 ARG DATABASE_PACKAGE_NAME
 ARG MIGRATION_PACKAGE_NAME
@@ -34,7 +34,7 @@ RUN pnpm exec turbo run build --filter="$APPLICATION_PACKAGE_NAME" --filter="$MI
 RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store pnpm --config.inject-workspace-packages=true --filter "$APPLICATION_PACKAGE_NAME" deploy --prod /runtime-deploy
 RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store pnpm --config.inject-workspace-packages=true --filter "$MIGRATION_PACKAGE_NAME" deploy --prod /migration-deploy
 
-FROM node:26.14.0-bookworm-slim AS application-runtime
+FROM node:26.15.0-bookworm-slim AS application-runtime
 ARG APPLICATION_PACKAGE_PATH
 ENV NODE_ENV="production"
 WORKDIR /app
