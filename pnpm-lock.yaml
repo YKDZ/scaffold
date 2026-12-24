@@ -220,8 +220,8 @@ catalogs:
       specifier: ^0.0.22
       version: 0.0.22
     '@vikejs/hono':
-      specifier: ^0.4.1
-      version: 0.4.1
+      specifier: ^0.4.4
+      version: 0.4.4
     '@vitejs/plugin-vue':
       specifier: ^6.0.11
       version: 6.0.11
@@ -283,11 +283,11 @@ catalogs:
       specifier: npm:typescript@^7.0.2
       version: 7.0.2
     vike:
-      specifier: ^0.4.270
-      version: 0.4.270
+      specifier: ^0.5.1
+      version: 0.5.1
     vike-vue:
-      specifier: ^0.9.16
-      version: 0.9.16
+      specifier: ^0.9.18
+      version: 0.9.18
     vite:
       specifier: ^8.3.8
       version: 8.4.0
@@ -699,7 +699,7 @@ importers:
     dependencies:
       '@vikejs/hono':
         specifier: 'catalog:'
-        version: 0.4.1(hono@4.13.23)(srvx@1.0.8)(vike@0.4.270(hono@4.13.23)(srvx@1.0.8)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+        version: 0.4.4(hono@4.13.23)(srvx@1.0.8)(vike@0.5.1(hono@4.13.23)(srvx@1.0.8)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
       '@ykdz/reference-vike-db':
         specifier: workspace:*
         version: link:../vike-db
@@ -714,10 +714,10 @@ importers:
         version: 0.4.1(@babel/core@7.29.13)(@babel/parser@7.29.15)(@babel/types@7.29.15)(srvx@1.0.8)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
       vike:
         specifier: 'catalog:'
-        version: 0.4.270(hono@4.13.23)(srvx@1.0.8)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+        version: 0.5.1(hono@4.13.23)(srvx@1.0.8)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
       vike-vue:
         specifier: 'catalog:'
-        version: 0.9.16(vike@0.4.270(hono@4.13.23)(srvx@1.0.8)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))(vue@3.5.46)
+        version: 0.9.18(vike@0.5.1(hono@4.13.23)(srvx@1.0.8)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))(vue@3.5.46)
       vue:
         specifier: 'catalog:'
         version: 3.5.46
@@ -2200,25 +2200,58 @@ packages:
       srvx:
         optional: true
 
+  '@universal-middleware/core@0.7.3':
+    resolution: {integrity: sha512-egAiiEYnCz48Art1LIQQZm8ESrF2XLQAEydRmtEerptAqqaJsM56LOmaqmd2BY7Ax+REQwt0OQ5O3wOIWOAZFw==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      '@cloudflare/workers-types': '>=4'
+      '@hattip/core': '>=0.0.49'
+      '@types/express': '>=4'
+      '@webroute/route': '>=0.8'
+      elysia: '>=1'
+      fastify: '>=5'
+      h3: '>=1'
+      hono: '>=4'
+      srvx: '>=0.8'
+    peerDependenciesMeta:
+      '@cloudflare/workers-types':
+        optional: true
+      '@hattip/core':
+        optional: true
+      '@types/express':
+        optional: true
+      '@webroute/route':
+        optional: true
+      elysia:
+        optional: true
+      fastify:
+        optional: true
+      h3:
+        optional: true
+      hono:
+        optional: true
+      srvx:
+        optional: true
+
   '@universal-middleware/express@0.6.2':
     resolution: {integrity: sha512-5HwWZmuK+5/POyA4SRLGC6enGJyCPExEkS4EBFaJdCgRWL3krR75TlMmU0b4kD/ZFsKjApMyCsXq9PhEWFoT3A==}
     engines: {node: '>=22'}
 
-  '@universal-middleware/hono@0.6.2':
-    resolution: {integrity: sha512-9jtQfEyDGzik0OVbJIsqPTQLQ9Z9PC51yysL9nTKQGx8gh0u5XxL97N/YulFjQKez3KXVm+e+Hx/RVRjdcQR0A==}
+  '@universal-middleware/hono@0.6.3':
+    resolution: {integrity: sha512-wWy4mvLzMdNX2KwWktFOftzR+QeM+KTOvIe9gEE7vnFV0I+Q71/bchj/2K/Ep6l6TLIblRpM6PmkkiCbSI3U8A==}
     engines: {node: '>=22'}
     peerDependencies:
-      hono: ^4
+      hono: '>=4'
 
   '@universal-middleware/node@0.2.9':
     resolution: {integrity: sha512-a1zIvxlYGxCp1jPpkCsytDxGjyFwCevG/xkeGue1kS/NRF3Oxh8iZMQqdq/ojmiNKTVdXyPVJDtZ+8g8tM/FdA==}
     engines: {node: '>=22'}
 
-  '@vikejs/hono@0.4.1':
-    resolution: {integrity: sha512-ggWMEj6+OPivPveC6A1wkpT210VWP5W+paEBv1JXYGQPZoY/027vLWIT0IyXWhDzz8mKBl76xL/LTqcgkoXAsA==}
+  '@vikejs/hono@0.4.4':
+    resolution: {integrity: sha512-Q7TKG8BGqlVv/vzYsIbRvfHPRyO+QPyeSqSq3dYxnsuP3DzahkDiUUVnb/fRCW6l/GP2GYMz1GHZIbEJTcifdA==}
     peerDependencies:
-      hono: ^4.13.13
-      vike: ^0.4.268
+      hono: '>=4.13.13'
+      vike: '>=0.4.268'
 
   '@vitejs/plugin-vue@6.0.11':
     resolution: {integrity: sha512-m48lskIUJGlB6qUiYhDMI8nd2ngeidz2U4nKTjqI13cFMu5rH8JeEILPkDtK9Fk/TjBA2pkj8AlbenqDaKu+ww==}
@@ -2702,6 +2735,7 @@ packages:
   glob@13.0.7:
     resolution: {integrity: sha512-wfsFgXQ8A3SEI9XGf7Nl3Y9l7ffSrGh7SUCT7vU/2CzYPep9kjxAn1S40F9OPKxAMGCVl7HtNlJhrCJUeUq83g==}
     engines: {node: 18 || 20 || >=22}
+    deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
 
   graceful-fs@4.2.12:
     resolution: {integrity: sha512-iuyGF2E4oafQfPsRrG2wtY2ILupMhvtdrhzrxB+0VcjsPpSPttpfYdjnGFGsTi5MaJFjI1jOKHPQ6UTbTj9TAw==}
@@ -3433,14 +3467,14 @@ packages:
     peerDependencies:
       browserslist: '>= 4.21.0'
 
-  vike-vue@0.9.16:
-    resolution: {integrity: sha512-mxq+vvzxzjCX6cJsU7xiVGlYR9zg0uhMtZQv5+GtWWEu+RU2yXmPtHlwAIKLd8LFapbH+E1q/lUrk5Kjui64uA==}
+  vike-vue@0.9.18:
+    resolution: {integrity: sha512-pHhvIww2NziK8n9gooOVAw7tNTsaY0DyhQ2NoXi6WBHKr9C3gYdWB17pskMdhRiVki6XBox6tiEKy6OUcLYcow==}
     peerDependencies:
-      vike: '>=0.4.191'
+      vike: '>=0.5.0'
       vue: '>=3.0.0'
 
-  vike@0.4.270:
-    resolution: {integrity: sha512-gRzXeQeIqTBYwUTx81y7UHduh8jAE4rCGaIYnJGNe9LrUMqdg1PYI6Uf3tZellGuuv9BDrUqsNURFS9mrsNzdQ==}
+  vike@0.5.1:
+    resolution: {integrity: sha512-/R/7ksfZpmssHxVTJ6Xwbj8n4NlqVz5EIxSi4xUxmgZkBYONQ9ObjL/KKFiPsEaZ1zP75yY3VOBahQ4mkNLr7Q==}
     engines: {node: '>=20.19.0'}
     hasBin: true
     peerDependencies:
@@ -4481,6 +4515,14 @@ snapshots:
       hono: 4.13.23
       srvx: 1.0.8
 
+  '@universal-middleware/core@0.7.3(hono@4.13.23)(srvx@1.0.8)':
+    dependencies:
+      regexparam: 3.0.0
+      tough-cookie: 6.1.0
+    optionalDependencies:
+      hono: 4.13.23
+      srvx: 1.0.8
+
   '@universal-middleware/express@0.6.2(hono@4.13.23)(srvx@1.0.8)':
     dependencies:
       '@universal-middleware/core': 0.7.2(hono@4.13.23)(srvx@1.0.8)
@@ -4496,9 +4538,9 @@ snapshots:
       - hono
       - srvx
 
-  '@universal-middleware/hono@0.6.2(hono@4.13.23)(srvx@1.0.8)':
+  '@universal-middleware/hono@0.6.3(hono@4.13.23)(srvx@1.0.8)':
     dependencies:
-      '@universal-middleware/core': 0.7.2(hono@4.13.23)(srvx@1.0.8)
+      '@universal-middleware/core': 0.7.3(hono@4.13.23)(srvx@1.0.8)
       hono: 4.13.23
     transitivePeerDependencies:
       - '@cloudflare/workers-types'
@@ -4524,11 +4566,11 @@ snapshots:
       - hono
       - srvx
 
-  '@vikejs/hono@0.4.1(hono@4.13.23)(srvx@1.0.8)(vike@0.4.270(hono@4.13.23)(srvx@1.0.8)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))':
+  '@vikejs/hono@0.4.4(hono@4.13.23)(srvx@1.0.8)(vike@0.5.1(hono@4.13.23)(srvx@1.0.8)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))':
     dependencies:
-      '@universal-middleware/hono': 0.6.2(hono@4.13.23)(srvx@1.0.8)
+      '@universal-middleware/hono': 0.6.3(hono@4.13.23)(srvx@1.0.8)
       hono: 4.13.23
-      vike: 0.4.270(hono@4.13.23)(srvx@1.0.8)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+      vike: 0.5.1(hono@4.13.23)(srvx@1.0.8)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
     transitivePeerDependencies:
       - '@cloudflare/workers-types'
       - '@hattip/core'
@@ -5383,18 +5425,18 @@ snapshots:
       escalade: 3.2.0
       picocolors: 1.1.1
 
-  vike-vue@0.9.16(vike@0.4.270(hono@4.13.23)(srvx@1.0.8)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))(vue@3.5.46):
+  vike-vue@0.9.18(vike@0.5.1(hono@4.13.23)(srvx@1.0.8)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))(vue@3.5.46):
     dependencies:
       magic-string: 0.30.21
       oxc-parser: 0.104.0
       oxc-walker: 0.6.0(oxc-parser@0.104.0)
-      vike: 0.4.270(hono@4.13.23)(srvx@1.0.8)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+      vike: 0.5.1(hono@4.13.23)(srvx@1.0.8)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
       vue: 3.5.46
     transitivePeerDependencies:
       - '@emnapi/core'
       - '@emnapi/runtime'
 
-  vike@0.4.270(hono@4.13.23)(srvx@1.0.8)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)):
+  vike@0.5.1(hono@4.13.23)(srvx@1.0.8)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)):
     dependencies:
       '@babel/core': 7.29.13
       '@babel/types': 7.29.15

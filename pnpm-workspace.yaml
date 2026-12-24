@@ -46,7 +46,7 @@ catalog:
   "@tssae/zod": 0.1.0
   "@types/node": ^26.0.0
   "@types/web-bluetooth": ^0.0.22
-  "@vikejs/hono": ^0.4.1
+  "@vikejs/hono": ^0.4.4
   "@vitejs/plugin-vue": ^6.0.11
   "@vitest/browser-playwright": ^5.1.1
   "@vue/devtools-api": ^8.1.5
@@ -67,8 +67,8 @@ catalog:
   turbo: 2.11.13
   typescript: npm:@typescript/typescript6@^6.0.2
   typescript-7: npm:typescript@^7.0.2
-  vike: ^0.4.270
-  vike-vue: ^0.9.16
+  vike: ^0.5.1
+  vike-vue: ^0.9.18
   vite: ^8.3.8
   vitest: ^5.1.1
   vitest-browser-vue: ^3.1.0
