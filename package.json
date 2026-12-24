@@ -16,11 +16,9 @@
     "fix": "node --conditions=source scripts/task-gates.ts fix",
     "boundaries": "turbo boundaries",
     "publication:pack": "turbo run build && changeset pack --out-dir .changeset/packed",
-    "publication:publish": "changeset publish --from-pack-dir .changeset/packed",
-    "verule": "verule check"
+    "publication:publish": "changeset publish --from-pack-dir .changeset/packed"
   },
   "devDependencies": {
-    "@boringparts/verule": "catalog:",
     "@changesets/cli": "catalog:",
     "@devcontainers/cli": "catalog:",
     "@types/node": "catalog:",

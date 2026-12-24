@@ -232,8 +232,6 @@ void describe("@ykdz/scaffold distribution tarball and template snapshot ownersh
       );
       assert.deepStrictEqual(packedPolicy.minimumReleaseAgeExclude, [
         "@boringparts/*",
-        "tssae",
-        "@tssae/*",
       ]);
 
       const cliMode = statSync(
