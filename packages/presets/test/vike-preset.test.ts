@@ -106,6 +106,7 @@ void describe("vike-app preset", () => {
       "format:write",
       "lint",
       "lint:fix",
+      "test",
       "typecheck",
     ]);
 
@@ -124,6 +125,7 @@ void describe("vike-app preset", () => {
         readonly directory: string;
         readonly groups?: {
           readonly drizzle?: { readonly patterns: readonly string[] };
+          readonly playwright?: { readonly patterns: readonly string[] };
         };
       }[];
     };
@@ -139,6 +141,9 @@ void describe("vike-app preset", () => {
     );
     assert.deepStrictEqual(npmUpdate?.groups?.drizzle, {
       patterns: ["drizzle-*", "drizzle-orm"],
+    });
+    assert.deepStrictEqual(npmUpdate?.groups?.playwright, {
+      patterns: ["@playwright/test", "playwright"],
     });
 
     const workspaceYaml = parseYaml(
@@ -176,5 +181,22 @@ void describe("vike-app preset", () => {
     );
     assert.equal(dockerfile.split("ARG PLAYWRIGHT_CLI_PACKAGE").length - 1, 1);
     assert.ok(dockerfile.includes("shellcheck"));
+
+    const dependabot = parseYaml(
+      projectionText(projection.entries, ".github/dependabot.yml"),
+    ) as {
+      readonly updates: readonly {
+        readonly "package-ecosystem": string;
+        readonly groups?: {
+          readonly playwright?: { readonly patterns: readonly string[] };
+        };
+      }[];
+    };
+    const npmUpdate = dependabot.updates.find(
+      (update) => update["package-ecosystem"] === "npm",
+    );
+    assert.deepStrictEqual(npmUpdate?.groups?.playwright, {
+      patterns: ["@playwright/test", "playwright"],
+    });
   });
 });
