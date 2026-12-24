@@ -9,7 +9,6 @@ ARG MIGRATION_PACKAGE_NAME
 COPY --from=ghcr.io/pnpm/pnpm:12.30.1 /opt/pnpm /opt/pnpm
 RUN for bin in pnpm pn pnpx pnx; do ln -s "/opt/pnpm/pnpm" "/usr/local/bin/$bin"; done
 WORKDIR /repo
-COPY package.json ./
 
 FROM base AS pruner
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
@@ -23,6 +22,7 @@ RUN turbo prune "$APPLICATION_PACKAGE_NAME" "$MIGRATION_PACKAGE_NAME" --docker
 
 FROM base AS build
 ARG ENTRYPOINT_SCRIPT_PATH="scripts/container-entrypoint.sh"
+COPY package.json ./
 COPY --from=pruner /repo/out/json/pnpm-lock.yaml ./pnpm-lock.yaml
 COPY --from=pruner /repo/out/json/pnpm-workspace.yaml ./pnpm-workspace.yaml
 RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store pnpm fetch
