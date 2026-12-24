@@ -196,6 +196,7 @@ export const builtInPresets: readonly PresetDefinition[] = [
         dependencyBindings: {
           "@ykdz/reference-vike-db": "db",
           "@ykdz/reference-vike-deployment": "deployment",
+          "@ykdz/reference-vike-migrations": "migrations",
         },
         referencePackage: {
           sourceDir: "references/vike-web",

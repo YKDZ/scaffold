@@ -170,7 +170,7 @@ async function createWorkspace(
         name: "task-gates-fixture",
         private: true,
         type: "module",
-        packageManager: "pnpm@12.25.1",
+        packageManager: "pnpm@12.30.1",
         scripts: {
           check: `${defaultEntryCommand} check`,
           "check:heavy": `${defaultEntryCommand} check:heavy`,
@@ -206,7 +206,7 @@ async function createWorkspace(
           dev: taskScript("root-dev"),
           "inspect:cache": taskScript("root-on-demand"),
         },
-        devDependencies: { turbo: "2.11.13" },
+        devDependencies: { turbo: "2.11.17" },
       },
       null,
       2,

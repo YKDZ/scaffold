@@ -101,13 +101,38 @@ void describe("vike-app preset", () => {
       "build",
       "check:deployment",
       "database:prepare:dev",
-      "database:prepare:e2e",
       "format:check",
       "format:write",
       "lint",
       "lint:fix",
       "test",
       "typecheck",
+    ]);
+
+    const webPkg = JSON.parse(
+      projectionText(projection.entries, "apps/web/package.json"),
+    ) as {
+      readonly scripts: Record<string, string>;
+      readonly devDependencies: Record<string, string>;
+    };
+    assert.equal(webPkg.scripts["test:e2e"], "node scripts/run-e2e.ts");
+    assert.equal(
+      webPkg.devDependencies["@acme-vike/migrations"],
+      "workspace:*",
+    );
+
+    const webTurbo = JSON.parse(
+      projectionText(projection.entries, "apps/web/turbo.json"),
+    ) as {
+      readonly tasks: Record<
+        string,
+        { readonly dependsOn?: readonly string[] }
+      >;
+    };
+    assert.deepEqual(webTurbo.tasks["test:e2e"]?.dependsOn, [
+      "^build",
+      "build",
+      "browser:prepare",
     ]);
 
     const dockerfile = projectionText(

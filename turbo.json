@@ -65,6 +65,11 @@
     "//#publication:publish": {
       "tags": ["work:release"],
       "cache": false
+    },
+    "//#verify:published-apps": {
+      "outputs": [],
+      "cache": false,
+      "tags": ["work:on-demand"]
     }
   },
   "boundaries": {
