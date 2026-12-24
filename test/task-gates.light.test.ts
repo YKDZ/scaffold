@@ -14,11 +14,13 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const taskGatesPath = fileURLToPath(
-  import.meta.resolve("@ykdz/tooling-config/task-gates"),
+  import.meta.resolve("@ykdz/reference-tooling-config/task-gates"),
 );
 const rootTaskGatesEntryPath = fileURLToPath(
   new URL("../scripts/task-gates.ts", import.meta.url),
 );
+const { inspectTaskGate: inspectAuthorTaskGate } =
+  await import("../scripts/task-gates.ts");
 const turboExecutablePath = fileURLToPath(import.meta.resolve("turbo"));
 const defaultEntryCommand = "node --conditions=source scripts/task-gates.ts";
 
@@ -131,6 +133,7 @@ async function createWorkspace(
     readonly assertTurboStdinEof?: boolean;
     readonly withStandaloneConditionalTask?: boolean;
     readonly conditionalHeavyDependency?: boolean;
+    readonly omitHeavyTasks?: boolean;
   } = {},
 ): Promise<string> {
   const root = await mkdtemp(path.join(os.tmpdir(), "template-task-gates-"));
@@ -191,11 +194,15 @@ async function createWorkspace(
                 ),
           typecheck: taskScript("root-typecheck"),
           build: taskScript("root-build"),
-          test: taskScript(
-            options.failRootHeavy === true
-              ? "root-heavy-failure"
-              : "root-heavy",
-          ),
+          ...(options.omitHeavyTasks === true
+            ? {}
+            : {
+                test: taskScript(
+                  options.failRootHeavy === true
+                    ? "root-heavy-failure"
+                    : "root-heavy",
+                ),
+              }),
           dev: taskScript("root-dev"),
           "inspect:cache": taskScript("root-on-demand"),
         },
@@ -224,7 +231,9 @@ async function createWorkspace(
           "//#format:write": { tags: ["work:repair"] },
           "//#typecheck": { tags: ["quality:light"] },
           "//#build": { tags: ["work:preparation"] },
-          "//#test": { tags: ["quality:heavy"] },
+          ...(options.omitHeavyTasks === true
+            ? {}
+            : { "//#test": { tags: ["quality:heavy"] } }),
           "//#dev": { tags: ["work:development"] },
           "//#inspect:cache": { tags: ["work:on-demand"] },
         },
@@ -246,7 +255,9 @@ async function createWorkspace(
           build: "node ../../record.cjs package-build",
           "format:check": "node ../../record.cjs package-light",
           "format:write": "node ../../record.cjs package-repair",
-          test: "node ../../record.cjs package-heavy",
+          ...(options.omitHeavyTasks === true
+            ? {}
+            : { test: "node ../../record.cjs package-heavy" }),
           ...(includeConditionalTask
             ? {
                 "verify:conditional":
@@ -269,13 +280,17 @@ async function createWorkspace(
           build: { dependsOn: [], tags: ["work:preparation"] },
           "format:check": { dependsOn: ["build"], tags: ["quality:light"] },
           "format:write": { dependsOn: [], tags: ["work:repair"] },
-          test: {
-            dependsOn:
-              options.conditionalHeavyDependency === true
-                ? ["verify:conditional"]
-                : [],
-            tags: ["quality:heavy"],
-          },
+          ...(options.omitHeavyTasks === true
+            ? {}
+            : {
+                test: {
+                  dependsOn:
+                    options.conditionalHeavyDependency === true
+                      ? ["verify:conditional"]
+                      : [],
+                  tags: ["quality:heavy"],
+                },
+              }),
           ...(includeConditionalTask
             ? {
                 "verify:conditional": {
@@ -869,13 +884,168 @@ void describe("task-gates public gate entry", () => {
         cwd: reservedRoot,
       });
       assert.notEqual(result.exitCode, 0);
-      assert.match(
-        result.stderr,
-        /\/\/#test:custom is a reserved verification task.*work:repair/u,
-      );
+      assert.match(result.stderr, /\/\/#test:custom.*work:repair/u);
       assert.deepStrictEqual(await readRuns(reservedRoot), []);
     } finally {
       await rm(reservedRoot, { recursive: true, force: true });
+    }
+
+    const mislabeledRequiredCases: readonly {
+      readonly name: string;
+      readonly role: string;
+    }[] = [
+      { name: "test", role: "quality:conditional" },
+      { name: "test:dist", role: "quality:conditional" },
+      { name: "lint", role: "work:on-demand" },
+      { name: "typecheck", role: "quality:conditional" },
+      { name: "format:check", role: "quality:fix" },
+      { name: "boundaries", role: "quality:conditional" },
+      { name: "boundaries", role: "work:on-demand" },
+      { name: "check:smoke", role: "quality:conditional" },
+      { name: "check:containers", role: "quality:conditional" },
+    ];
+    for (const testCase of mislabeledRequiredCases) {
+      const root = await createWorkspace();
+      try {
+        await addRootTask(root, testCase.name, [testCase.role]);
+        const result = await runCommand("pnpm", ["run", "check"], {
+          cwd: root,
+        });
+        assert.notEqual(
+          result.exitCode,
+          0,
+          `Expected ${testCase.name} with ${testCase.role} to fail`,
+        );
+        assert.ok(
+          result.stderr.includes(`//#${testCase.name}`) &&
+            result.stderr.includes(testCase.role),
+          `Expected diagnostic to include task and role for //#${testCase.name} (${testCase.role}), got:\n${result.stderr}`,
+        );
+        assert.deepStrictEqual(await readRuns(root), []);
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    }
+
+    const subpackageDistRoot = await createWorkspace();
+    try {
+      const appManifestPath = path.join(
+        subpackageDistRoot,
+        "packages",
+        "app",
+        "package.json",
+      );
+      const appManifest = await readJsonObject(appManifestPath);
+      assert.ok(isRecord(appManifest.scripts));
+      await writeFile(
+        appManifestPath,
+        JSON.stringify(
+          {
+            ...appManifest,
+            scripts: {
+              ...appManifest.scripts,
+              "test:dist": "node ../../record.cjs package-test-dist",
+            },
+          },
+          null,
+          2,
+        ),
+      );
+      const appTurboPath = path.join(
+        subpackageDistRoot,
+        "packages",
+        "app",
+        "turbo.json",
+      );
+      const appTurbo = await readJsonObject(appTurboPath);
+      assert.ok(isRecord(appTurbo.tasks));
+      await writeFile(
+        appTurboPath,
+        JSON.stringify(
+          {
+            ...appTurbo,
+            tasks: {
+              ...appTurbo.tasks,
+              "test:dist": { dependsOn: [], tags: ["quality:conditional"] },
+            },
+          },
+          null,
+          2,
+        ),
+      );
+      const result = await runCommand("pnpm", ["run", "check:full"], {
+        cwd: subpackageDistRoot,
+      });
+      assert.notEqual(result.exitCode, 0);
+      assert.ok(
+        result.stderr.includes("@task-gates/app#test:dist") &&
+          result.stderr.includes("quality:conditional"),
+        result.stderr,
+      );
+      assert.deepStrictEqual(await readRuns(subpackageDistRoot), []);
+    } finally {
+      await rm(subpackageDistRoot, { recursive: true, force: true });
+    }
+
+    const spoofedRootPlaceholder = await createWorkspace();
+    try {
+      const appManifestPath = path.join(
+        spoofedRootPlaceholder,
+        "packages",
+        "app",
+        "package.json",
+      );
+      const appManifest = await readJsonObject(appManifestPath);
+      assert.ok(isRecord(appManifest.scripts));
+      await writeFile(
+        appManifestPath,
+        JSON.stringify(
+          {
+            ...appManifest,
+            name: "@ykdz/reference-workspace-root",
+            scripts: {
+              ...appManifest.scripts,
+              check: "node ../../record.cjs spoofed-check",
+            },
+          },
+          null,
+          2,
+        ),
+      );
+      const appTurboPath = path.join(
+        spoofedRootPlaceholder,
+        "packages",
+        "app",
+        "turbo.json",
+      );
+      const appTurbo = await readJsonObject(appTurboPath);
+      assert.ok(isRecord(appTurbo.tasks));
+      await writeFile(
+        appTurboPath,
+        JSON.stringify(
+          {
+            ...appTurbo,
+            tasks: {
+              ...appTurbo.tasks,
+              check: { dependsOn: [], tags: ["quality:conditional"] },
+            },
+          },
+          null,
+          2,
+        ),
+      );
+      const result = await runCommand("pnpm", ["run", "check"], {
+        cwd: spoofedRootPlaceholder,
+      });
+      assert.notEqual(result.exitCode, 0);
+      assert.ok(
+        result.stderr.includes("@ykdz/reference-workspace-root#check") &&
+          result.stderr.includes("quality:conditional"),
+        result.stderr,
+      );
+      assert.deepStrictEqual(await readRuns(spoofedRootPlaceholder), []);
+    } finally {
+      await rm(spoofedRootPlaceholder, { recursive: true, force: true });
     }
 
     const danglingRoot = await createWorkspace();
@@ -983,6 +1153,321 @@ void describe("task-gates public gate entry", () => {
       assert.deepStrictEqual(await readRuns(leafToGateRoot), []);
     } finally {
       await rm(leafToGateRoot, { recursive: true, force: true });
+    }
+  });
+
+  void it("scopes conditional verification exceptions strictly to the Scaffold author repository entry", async () => {
+    const authorHeavyContainers = await createWorkspace();
+    try {
+      await addRootTask(authorHeavyContainers, "check:containers", [
+        "quality:heavy",
+      ]);
+      const heavyInspection = inspectAuthorTaskGate(
+        "check:full",
+        authorHeavyContainers,
+      );
+      assert.deepStrictEqual(heavyInspection.diagnostics, []);
+    } finally {
+      await rm(authorHeavyContainers, { recursive: true, force: true });
+    }
+
+    const authorConditionalAllowed = await createWorkspace();
+    try {
+      await addRootTask(authorConditionalAllowed, "check:containers", [
+        "quality:conditional",
+      ]);
+      const appManifestPath = path.join(
+        authorConditionalAllowed,
+        "packages",
+        "app",
+        "package.json",
+      );
+      const appManifest = await readJsonObject(appManifestPath);
+      assert.ok(isRecord(appManifest.scripts));
+      await writeFile(
+        appManifestPath,
+        JSON.stringify(
+          {
+            ...appManifest,
+            name: "@ykdz/reference-workspace-root",
+            scripts: {
+              ...appManifest.scripts,
+              check: "node ../../record.cjs ref-check",
+              "check:heavy": "node ../../record.cjs ref-check-heavy",
+              "check:full": "node ../../record.cjs ref-check-full",
+              fix: "node ../../record.cjs ref-fix",
+            },
+          },
+          null,
+          2,
+        ),
+      );
+      const appTurboPath = path.join(
+        authorConditionalAllowed,
+        "packages",
+        "app",
+        "turbo.json",
+      );
+      const appTurbo = await readJsonObject(appTurboPath);
+      assert.ok(isRecord(appTurbo.tasks));
+      await writeFile(
+        appTurboPath,
+        JSON.stringify(
+          {
+            ...appTurbo,
+            tasks: {
+              ...appTurbo.tasks,
+              check: { dependsOn: [], tags: ["quality:conditional"] },
+              "check:heavy": { dependsOn: [], tags: ["quality:conditional"] },
+              "check:full": { dependsOn: [], tags: ["quality:conditional"] },
+              fix: { dependsOn: [], tags: ["quality:conditional"] },
+            },
+          },
+          null,
+          2,
+        ),
+      );
+      const inspection = inspectAuthorTaskGate(
+        "check:full",
+        authorConditionalAllowed,
+      );
+      assert.deepStrictEqual(inspection.diagnostics, []);
+      assert.deepStrictEqual(
+        inspection.conditionalTasks.map((task) => task.fullName).toSorted(),
+        [
+          "//#check:containers",
+          "@ykdz/reference-workspace-root#check",
+          "@ykdz/reference-workspace-root#check:full",
+          "@ykdz/reference-workspace-root#check:heavy",
+          "@ykdz/reference-workspace-root#fix",
+        ],
+      );
+    } finally {
+      await rm(authorConditionalAllowed, { recursive: true, force: true });
+    }
+
+    const authorRejectedCases: readonly {
+      readonly label: string;
+      readonly mutate: (root: string) => Promise<void>;
+      readonly expectedTask: string;
+      readonly expectedRole: string;
+    }[] = [
+      {
+        label: "root check:containers as work:on-demand",
+        mutate: (root) =>
+          addRootTask(root, "check:containers", ["work:on-demand"]),
+        expectedTask: "//#check:containers",
+        expectedRole: "work:on-demand",
+      },
+      {
+        label: "root check:other as quality:conditional",
+        mutate: (root) =>
+          addRootTask(root, "check:other", ["quality:conditional"]),
+        expectedTask: "//#check:other",
+        expectedRole: "quality:conditional",
+      },
+      {
+        label: "subpackage check:containers as quality:conditional",
+        mutate: async (root) => {
+          const manifestPath = path.join(
+            root,
+            "packages",
+            "app",
+            "package.json",
+          );
+          const manifest = await readJsonObject(manifestPath);
+          assert.ok(isRecord(manifest.scripts));
+          await writeFile(
+            manifestPath,
+            JSON.stringify(
+              {
+                ...manifest,
+                scripts: {
+                  ...manifest.scripts,
+                  "check:containers": "node ../../record.cjs sub-containers",
+                },
+              },
+              null,
+              2,
+            ),
+          );
+          const turboPath = path.join(root, "packages", "app", "turbo.json");
+          const turbo = await readJsonObject(turboPath);
+          assert.ok(isRecord(turbo.tasks));
+          await writeFile(
+            turboPath,
+            JSON.stringify(
+              {
+                ...turbo,
+                tasks: {
+                  ...turbo.tasks,
+                  "check:containers": {
+                    dependsOn: [],
+                    tags: ["quality:conditional"],
+                  },
+                },
+              },
+              null,
+              2,
+            ),
+          );
+        },
+        expectedTask: "@task-gates/app#check:containers",
+        expectedRole: "quality:conditional",
+      },
+      {
+        label: "reference-workspace-root check as work:on-demand",
+        mutate: async (root) => {
+          const manifestPath = path.join(
+            root,
+            "packages",
+            "app",
+            "package.json",
+          );
+          const manifest = await readJsonObject(manifestPath);
+          assert.ok(isRecord(manifest.scripts));
+          await writeFile(
+            manifestPath,
+            JSON.stringify(
+              {
+                ...manifest,
+                name: "@ykdz/reference-workspace-root",
+                scripts: {
+                  ...manifest.scripts,
+                  check: "node ../../record.cjs ref-check",
+                },
+              },
+              null,
+              2,
+            ),
+          );
+          const turboPath = path.join(root, "packages", "app", "turbo.json");
+          const turbo = await readJsonObject(turboPath);
+          assert.ok(isRecord(turbo.tasks));
+          await writeFile(
+            turboPath,
+            JSON.stringify(
+              {
+                ...turbo,
+                tasks: {
+                  ...turbo.tasks,
+                  check: { dependsOn: [], tags: ["work:on-demand"] },
+                },
+              },
+              null,
+              2,
+            ),
+          );
+        },
+        expectedTask: "@ykdz/reference-workspace-root#check",
+        expectedRole: "work:on-demand",
+      },
+      {
+        label: "reference-workspace-root test as quality:conditional",
+        mutate: async (root) => {
+          const manifestPath = path.join(
+            root,
+            "packages",
+            "app",
+            "package.json",
+          );
+          const manifest = await readJsonObject(manifestPath);
+          assert.ok(isRecord(manifest.scripts));
+          await writeFile(
+            manifestPath,
+            JSON.stringify(
+              {
+                ...manifest,
+                name: "@ykdz/reference-workspace-root",
+              },
+              null,
+              2,
+            ),
+          );
+          const turboPath = path.join(root, "packages", "app", "turbo.json");
+          const turbo = await readJsonObject(turboPath);
+          assert.ok(isRecord(turbo.tasks));
+          await writeFile(
+            turboPath,
+            JSON.stringify(
+              {
+                ...turbo,
+                tasks: {
+                  ...turbo.tasks,
+                  test: { dependsOn: [], tags: ["quality:conditional"] },
+                },
+              },
+              null,
+              2,
+            ),
+          );
+        },
+        expectedTask: "@ykdz/reference-workspace-root#test",
+        expectedRole: "quality:conditional",
+      },
+    ];
+    for (const testCase of authorRejectedCases) {
+      const root = await createWorkspace();
+      try {
+        await testCase.mutate(root);
+        const inspection = inspectAuthorTaskGate("check", root);
+        assert.ok(
+          inspection.diagnostics.some(
+            (message) =>
+              message.includes(testCase.expectedTask) &&
+              message.includes(testCase.expectedRole),
+          ),
+          `Expected ${testCase.label} to fail with ${testCase.expectedTask} and ${testCase.expectedRole}, got: ${inspection.diagnostics.join("\n")}`,
+        );
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    }
+  });
+
+  void it("allows legal empty heavy layers, untagged bridge nodes, custom conditional tasks, and varied build roles", async () => {
+    const root = await createWorkspace({
+      omitHeavyTasks: true,
+      withStandaloneConditionalTask: true,
+    });
+    try {
+      await addRootTask(root, "bridge:checks", undefined, ["format:check"], {
+        executable: false,
+      });
+      await addRootTask(root, "build:light", ["quality:light"]);
+      await addRootTask(root, "build:conditional", ["quality:conditional"]);
+
+      const heavyResult = await runCommand("pnpm", ["run", "check:heavy"], {
+        cwd: root,
+      });
+      assert.equal(heavyResult.exitCode, 0, heavyResult.stderr);
+      assert.match(
+        heavyResult.stderr,
+        /Heavy verification selected no tasks; skipping execution/u,
+      );
+      assert.deepStrictEqual(await readRuns(root), []);
+
+      const fullResult = await runCommand("pnpm", ["run", "check:full"], {
+        cwd: root,
+      });
+      assert.equal(fullResult.exitCode, 0, fullResult.stderr);
+      assert.deepStrictEqual((await readRuns(root)).toSorted(), [
+        "build:light",
+        "package-build",
+        "package-light",
+        "root-light",
+        "root-typecheck",
+      ]);
+      assert.match(
+        fullResult.stderr,
+        /Heavy verification selected no tasks; skipping execution/u,
+      );
+      assert.match(
+        fullResult.stderr,
+        /Conditional verification tasks not run:.*\/\/#build:conditional.*@task-gates\/app#verify:conditional|Conditional verification tasks not run:.*@task-gates\/app#verify:conditional.*\/\/#build:conditional/u,
+      );
+    } finally {
+      await rm(root, { recursive: true, force: true });
     }
   });
 

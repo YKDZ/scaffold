@@ -22,6 +22,7 @@
     "@changesets/cli": "catalog:",
     "@devcontainers/cli": "catalog:",
     "@types/node": "catalog:",
+    "@ykdz/reference-tooling-config": "workspace:./references/tooling-config",
     "@ykdz/tooling-config": "workspace:./packages/tooling-config",
     "oxfmt": "catalog:",
     "oxlint": "catalog:",

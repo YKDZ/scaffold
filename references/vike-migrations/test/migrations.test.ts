@@ -7,11 +7,7 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { closeDatabase, createDatabase } from "@ykdz/reference-vike-db";
-import {
-  completeTodo,
-  createTodo,
-  listTodos,
-} from "@ykdz/reference-vike-db/queries/todos";
+import * as todos from "@ykdz/reference-vike-db/queries/todos";
 import { assertDatabaseReady } from "@ykdz/reference-vike-db/readiness";
 
 const migrationsDir = fileURLToPath(
@@ -137,18 +133,20 @@ void describe("vike SQL migrations and database readiness", () => {
       using db = createDatabase(databaseFile);
       assertDatabaseReady(db);
 
-      const created = await createTodo(db, { title: "Verify migration SQL" });
+      const created = await todos.createTodo(db, {
+        title: "Verify migration SQL",
+      });
       assert.equal(created.title, "Verify migration SQL");
       assert.equal(created.completed, false);
       assert.ok(created.createdAt.length > 0);
 
-      const listed = await listTodos(db);
+      const listed = await todos.listTodos(db);
       assert.equal(listed.length, 1);
       assert.equal(listed[0]?.id, created.id);
 
-      const completed = await completeTodo(db, created.id);
+      const completed = await todos.completeTodo(db, created.id);
       assert.equal(completed.completed, true);
-      assert.equal((await listTodos(db))[0]?.completed, true);
+      assert.equal((await todos.listTodos(db))[0]?.completed, true);
     });
   });
 

@@ -74,6 +74,23 @@ void describe("vue-app and vue-hono-app presets", () => {
     });
     assert.ok("vue" in workspaceYaml.catalog);
     assert.ok("@playwright/test" in workspaceYaml.catalog);
+
+    const dependabot = parseYaml(
+      projectionText(projection.entries, ".github/dependabot.yml"),
+    ) as {
+      readonly updates: readonly {
+        readonly "package-ecosystem": string;
+        readonly groups?: {
+          readonly playwright?: { readonly patterns: readonly string[] };
+        };
+      }[];
+    };
+    const npmUpdate = dependabot.updates.find(
+      (update) => update["package-ecosystem"] === "npm",
+    );
+    assert.deepStrictEqual(npmUpdate?.groups?.playwright, {
+      patterns: ["@playwright/test", "playwright"],
+    });
   });
 
   void it("synthesizes fixed-topology vue-hono-app with rewritten cross-package dependencies and browser-test layer", () => {
@@ -118,6 +135,23 @@ void describe("vue-app and vue-hono-app presets", () => {
       ".devcontainer/Dockerfile",
     );
     assert.ok(dockerfile.includes("ARG PLAYWRIGHT_CLI_PACKAGE"));
+
+    const dependabot = parseYaml(
+      projectionText(projection.entries, ".github/dependabot.yml"),
+    ) as {
+      readonly updates: readonly {
+        readonly "package-ecosystem": string;
+        readonly groups?: {
+          readonly playwright?: { readonly patterns: readonly string[] };
+        };
+      }[];
+    };
+    const npmUpdate = dependabot.updates.find(
+      (update) => update["package-ecosystem"] === "npm",
+    );
+    assert.deepStrictEqual(npmUpdate?.groups?.playwright, {
+      patterns: ["@playwright/test", "playwright"],
+    });
 
     const overrideAttempt = bound.planProject({
       cwd: repoRoot,
