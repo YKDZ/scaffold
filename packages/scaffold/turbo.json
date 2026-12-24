@@ -48,7 +48,6 @@
       "tags": ["work:repair"]
     },
     "test": {
-      "dependsOn": ["build"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "../presets/**",
@@ -70,6 +69,22 @@
     },
     "test:dist": {
       "dependsOn": ["build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "../presets/**",
+        "!../presets/node_modules/**",
+        "!../presets/.turbo/**",
+        "../../pnpm-workspace.yaml",
+        "../../references/**",
+        "!../../references/**/node_modules/**",
+        "!../../references/**/.turbo/**",
+        "!../../references/**/dist/**",
+        "!../../references/**/.local/**",
+        "!../../references/**/target/**",
+        "!../../references/**/playwright-report/**",
+        "!../../references/**/test-results/**",
+        "!../../references/**/.vitest/**"
+      ],
       "outputs": [],
       "cache": false,
       "tags": ["quality:heavy"]

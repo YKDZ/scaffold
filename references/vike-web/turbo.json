@@ -57,12 +57,7 @@
       "tags": ["quality:heavy"]
     },
     "test:e2e": {
-      "dependsOn": [
-        "@ykdz/reference-vike-deployment#database:prepare:e2e",
-        "^build",
-        "build",
-        "browser:prepare"
-      ],
+      "dependsOn": ["^build", "build", "browser:prepare"],
       "cache": false,
       "tags": ["quality:heavy"]
     },

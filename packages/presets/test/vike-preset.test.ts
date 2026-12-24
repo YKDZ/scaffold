@@ -66,6 +66,75 @@ void describe("vike-app preset", () => {
     );
     assert.equal(deploymentPkg.dependencies["@acme-vike/web"], "workspace:*");
 
+    const dbPkg = JSON.parse(
+      projectionText(projection.entries, "packages/db/package.json"),
+    ) as { readonly scripts: Record<string, string> };
+    assert.equal(
+      dbPkg.scripts.test,
+      "node --conditions=source --test --test-reporter=spec 'test/**/*.test.ts'",
+    );
+    const dbTurbo = JSON.parse(
+      projectionText(projection.entries, "packages/db/turbo.json"),
+    ) as {
+      readonly tasks: Record<
+        string,
+        {
+          readonly dependsOn?: readonly string[];
+          readonly tags?: readonly string[];
+        }
+      >;
+    };
+    assert.deepEqual(dbTurbo.tasks.test?.dependsOn ?? [], []);
+    assert.deepEqual(dbTurbo.tasks.test?.tags, ["quality:light"]);
+
+    const migrationsTurbo = JSON.parse(
+      projectionText(projection.entries, "packages/migrations/turbo.json"),
+    ) as {
+      readonly tasks: Record<string, { readonly tags?: readonly string[] }>;
+    };
+    assert.deepEqual(migrationsTurbo.tasks.test?.tags, ["quality:light"]);
+
+    const deploymentTurbo = JSON.parse(
+      projectionText(projection.entries, "packages/deployment/turbo.json"),
+    ) as { readonly tasks: Record<string, unknown> };
+    assert.deepEqual(Object.keys(deploymentTurbo.tasks).toSorted(), [
+      "build",
+      "check:deployment",
+      "database:prepare:dev",
+      "format:check",
+      "format:write",
+      "lint",
+      "lint:fix",
+      "test",
+      "typecheck",
+    ]);
+
+    const webPkg = JSON.parse(
+      projectionText(projection.entries, "apps/web/package.json"),
+    ) as {
+      readonly scripts: Record<string, string>;
+      readonly devDependencies: Record<string, string>;
+    };
+    assert.equal(webPkg.scripts["test:e2e"], "node scripts/run-e2e.ts");
+    assert.equal(
+      webPkg.devDependencies["@acme-vike/migrations"],
+      "workspace:*",
+    );
+
+    const webTurbo = JSON.parse(
+      projectionText(projection.entries, "apps/web/turbo.json"),
+    ) as {
+      readonly tasks: Record<
+        string,
+        { readonly dependsOn?: readonly string[] }
+      >;
+    };
+    assert.deepEqual(webTurbo.tasks["test:e2e"]?.dependsOn, [
+      "^build",
+      "build",
+      "browser:prepare",
+    ]);
+
     const dockerfile = projectionText(
       projection.entries,
       ".devcontainer/Dockerfile",
@@ -81,6 +150,7 @@ void describe("vike-app preset", () => {
         readonly directory: string;
         readonly groups?: {
           readonly drizzle?: { readonly patterns: readonly string[] };
+          readonly playwright?: { readonly patterns: readonly string[] };
         };
       }[];
     };
@@ -97,15 +167,9 @@ void describe("vike-app preset", () => {
     assert.deepStrictEqual(npmUpdate?.groups?.drizzle, {
       patterns: ["drizzle-*", "drizzle-orm"],
     });
-
-    const tooling = JSON.parse(
-      projectionText(
-        projection.entries,
-        "packages/tooling-config/package.json",
-      ),
-    ) as { readonly devDependencies: Readonly<Record<string, string>> };
-    assert.equal(tooling.devDependencies["@tssae/drizzle"], "catalog:");
-    assert.equal(tooling.devDependencies["@tssae/zod"], "catalog:");
+    assert.deepStrictEqual(npmUpdate?.groups?.playwright, {
+      patterns: ["@playwright/test", "playwright"],
+    });
 
     const workspaceYaml = parseYaml(
       projectionText(projection.entries, "pnpm-workspace.yaml"),
@@ -118,8 +182,7 @@ void describe("vike-app preset", () => {
     });
     assert.ok("vike" in workspaceYaml.catalog);
     assert.ok("drizzle-orm" in workspaceYaml.catalog);
-    assert.ok("@tssae/drizzle" in workspaceYaml.catalog);
-    assert.ok("@tssae/zod" in workspaceYaml.catalog);
+    assert.ok("typescript" in workspaceYaml.catalog);
   });
 
   void it("deduplicates browser-test layer when combining vike-app with vue-app", () => {
@@ -143,5 +206,22 @@ void describe("vike-app preset", () => {
     );
     assert.equal(dockerfile.split("ARG PLAYWRIGHT_CLI_PACKAGE").length - 1, 1);
     assert.ok(dockerfile.includes("shellcheck"));
+
+    const dependabot = parseYaml(
+      projectionText(projection.entries, ".github/dependabot.yml"),
+    ) as {
+      readonly updates: readonly {
+        readonly "package-ecosystem": string;
+        readonly groups?: {
+          readonly playwright?: { readonly patterns: readonly string[] };
+        };
+      }[];
+    };
+    const npmUpdate = dependabot.updates.find(
+      (update) => update["package-ecosystem"] === "npm",
+    );
+    assert.deepStrictEqual(npmUpdate?.groups?.playwright, {
+      patterns: ["@playwright/test", "playwright"],
+    });
   });
 });

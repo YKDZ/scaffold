@@ -72,7 +72,7 @@ void describe("CLI contract", () => {
     }
   });
 
-  void it("exposes help, version, and native v6 contract discovery with replayable examples", async () => {
+  void it("exposes help, version, and native v7 contract discovery with replayable argv examples", async () => {
     const version = testRuntime(["--version"]);
     assert.equal(await runCli(version.runtime), 0);
     assert.equal(
@@ -85,15 +85,22 @@ void describe("CLI contract", () => {
     assert.ok(help.stdout().includes(identity.commandName));
     assert.ok(help.stdout().includes("lookup"));
     assert.ok(help.stdout().includes("--schema"));
+    assert.ok(help.stdout().includes('["lookup","--schema"]'));
 
     const directory = testRuntime(["--schema"]);
     assert.equal(await runCli(directory.runtime), 0);
     assert.equal(directory.stderr(), "");
-    const directoryDocument = JSON.parse(directory.stdout());
+    const directoryDocument = JSON.parse(directory.stdout()) as {
+      readonly children: readonly {
+        readonly command: string;
+        readonly nextArgv: readonly string[];
+      }[];
+    };
     assert.partialDeepStrictEqual(directoryDocument, {
       kind: "directory",
-      schemaVersion: "6",
+      schemaVersion: "7",
       command: "cli",
+      path: [],
       name: identity.commandName,
       children: [
         {
@@ -106,7 +113,7 @@ void describe("CLI contract", () => {
       ],
     });
 
-    const summary = testRuntime(["lookup", "--schema"]);
+    const summary = testRuntime(directoryDocument.children[0]!.nextArgv);
     assert.equal(await runCli(summary.runtime), 0);
     assert.equal(summary.stderr(), "");
     const summaryDocument = JSON.parse(summary.stdout()) as {
@@ -121,7 +128,6 @@ void describe("CLI contract", () => {
       };
       readonly examples: readonly {
         readonly argv: readonly string[];
-        readonly shell: string;
         readonly outputMode?: string;
       }[];
       readonly next: readonly {
@@ -131,8 +137,9 @@ void describe("CLI contract", () => {
     };
     assert.partialDeepStrictEqual(summaryDocument, {
       kind: "summary",
-      schemaVersion: "6",
+      schemaVersion: "7",
       command: "lookup",
+      path: ["lookup"],
       outputs: {
         default: "structured",
         modes: {
@@ -141,19 +148,54 @@ void describe("CLI contract", () => {
         },
       },
     });
-    assert.ok(summaryDocument.examples.length >= 2);
+    assert.deepStrictEqual(summaryDocument.examples, [
+      { argv: ["lookup", "--", "ada"] },
+      { argv: ["lookup", "--output=text", "--", "ada"], outputMode: "text" },
+    ]);
     for (const example of summaryDocument.examples) {
       const replay = testRuntime(example.argv);
-      assert.equal(await runCli(replay.runtime), 0, example.shell);
+      assert.equal(
+        await runCli(replay.runtime),
+        0,
+        JSON.stringify(example.argv),
+      );
       assert.equal(replay.stderr(), "");
+      if (example.outputMode === "text") {
+        assert.equal(replay.stdout(), "Found record: Ada Lovelace (ada)\n");
+      } else {
+        assert.deepStrictEqual(JSON.parse(replay.stdout()), {
+          schemaVersion: "3",
+          command: "lookup",
+          outputMode: "structured",
+          kind: "data",
+          variant: "found",
+          data: { name: "ada", title: "Ada Lovelace" },
+        });
+      }
     }
 
-    const inputQuery = testRuntime(["lookup", "--schema=input"]);
+    assert.deepStrictEqual(
+      summaryDocument.next.map((entry) => entry.target),
+      [
+        "input",
+        "success:structured",
+        "failures:structured",
+        "wire:structured",
+        "success:text",
+        "failures:text",
+      ],
+    );
+    const byTarget = new Map(
+      summaryDocument.next.map((entry) => [entry.target, entry.argv]),
+    );
+
+    const inputQuery = testRuntime(byTarget.get("input")!);
     assert.equal(await runCli(inputQuery.runtime), 0);
     assert.partialDeepStrictEqual(JSON.parse(inputQuery.stdout()), {
       kind: "input",
-      schemaVersion: "6",
+      schemaVersion: "7",
       command: "lookup",
+      path: ["lookup"],
       input: {
         inputSchema: {
           properties: { name: { pattern: "^[a-z]+$" } },
@@ -162,12 +204,13 @@ void describe("CLI contract", () => {
       },
     });
 
-    const successQuery = testRuntime(["lookup", "--schema=success:structured"]);
+    const successQuery = testRuntime(byTarget.get("success:structured")!);
     assert.equal(await runCli(successQuery.runtime), 0);
     assert.partialDeepStrictEqual(JSON.parse(successQuery.stdout()), {
       kind: "success",
-      schemaVersion: "6",
+      schemaVersion: "7",
       command: "lookup",
+      path: ["lookup"],
       mode: "structured",
       success: {
         kind: "data",
@@ -175,26 +218,76 @@ void describe("CLI contract", () => {
       },
     });
 
-    const failuresQuery = testRuntime([
-      "lookup",
-      "--schema=failures:structured",
-    ]);
+    const failuresQuery = testRuntime(byTarget.get("failures:structured")!);
     assert.equal(await runCli(failuresQuery.runtime), 0);
     assert.partialDeepStrictEqual(JSON.parse(failuresQuery.stdout()), {
       kind: "failures",
-      schemaVersion: "6",
+      schemaVersion: "7",
       command: "lookup",
+      path: ["lookup"],
       mode: "structured",
       failures: { notFound: { exitCode: 1 } },
     });
 
-    const wireQuery = testRuntime(["lookup", "--schema=wire:structured"]);
+    const wireQuery = testRuntime(byTarget.get("wire:structured")!);
     assert.equal(await runCli(wireQuery.runtime), 0);
-    assert.partialDeepStrictEqual(JSON.parse(wireQuery.stdout()), {
+    const wireDocument = JSON.parse(wireQuery.stdout()) as {
+      readonly wire: {
+        readonly data: {
+          readonly found: {
+            readonly properties: {
+              readonly schemaVersion: { readonly const: string };
+            };
+          };
+        };
+        readonly failure: {
+          readonly notFound: {
+            readonly properties: {
+              readonly schemaVersion: { readonly const: string };
+            };
+          };
+        };
+      };
+    };
+    assert.partialDeepStrictEqual(wireDocument, {
       kind: "wire",
-      schemaVersion: "6",
+      schemaVersion: "7",
       command: "lookup",
+      path: ["lookup"],
       mode: "structured",
+    });
+    assert.equal(
+      wireDocument.wire.data.found.properties.schemaVersion.const,
+      "3",
+    );
+    assert.equal(
+      wireDocument.wire.failure.notFound.properties.schemaVersion.const,
+      "3",
+    );
+
+    const successTextQuery = testRuntime(byTarget.get("success:text")!);
+    assert.equal(await runCli(successTextQuery.runtime), 0);
+    assert.partialDeepStrictEqual(JSON.parse(successTextQuery.stdout()), {
+      kind: "success",
+      schemaVersion: "7",
+      command: "lookup",
+      path: ["lookup"],
+      mode: "text",
+      success: {
+        kind: "data",
+        variants: { found: { exitCode: 0 } },
+      },
+    });
+
+    const failuresTextQuery = testRuntime(byTarget.get("failures:text")!);
+    assert.equal(await runCli(failuresTextQuery.runtime), 0);
+    assert.partialDeepStrictEqual(JSON.parse(failuresTextQuery.stdout()), {
+      kind: "failures",
+      schemaVersion: "7",
+      command: "lookup",
+      path: ["lookup"],
+      mode: "text",
+      failures: { notFound: { exitCode: 1 } },
     });
   });
 

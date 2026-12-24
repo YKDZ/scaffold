@@ -3,8 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "files": [
-    "dist",
-    "tssae.summaries.json"
+    "dist"
   ],
   "type": "module",
   "imports": {
@@ -48,13 +47,12 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json --pretty false",
-    "db:reset": "node --conditions=source --input-type=module -e \"import { resetDatabaseStorageTarget } from '#db/storage'; resetDatabaseStorageTarget();\"",
     "db:seed:example": "node --conditions=source scripts/seed-example.ts",
     "format:check": "oxfmt --list-different .",
     "format:write": "oxfmt --write .",
     "lint": "oxlint --quiet --format=unix --ignore-pattern node_modules .",
     "lint:fix": "oxlint --format=unix --ignore-pattern node_modules . --fix",
-    "test": "DATABASE_PROFILE=test node --conditions=source --test --test-reporter=spec 'test/**/*.test.ts'",
+    "test": "node --conditions=source --test --test-reporter=spec 'test/**/*.test.ts'",
     "typecheck": "tsc --build --noEmit --pretty false"
   },
   "dependencies": {
@@ -68,6 +66,5 @@
     "oxlint": "catalog:",
     "tsrs": "catalog:",
     "typescript-7": "catalog:"
-  },
-  "tssaeSummaries": "./tssae.summaries.json"
+  }
 }

@@ -4,6 +4,17 @@ import { pathToFileURL } from "node:url";
 
 export type TaskGate = "check" | "check:heavy" | "check:full" | "fix";
 
+/**
+ * Optional workspace policy overrides for `task-gates` validation.
+ */
+export type TaskGateOptions = {
+  /**
+   * Task full names (for example `//#check:containers`) explicitly permitted to
+   * keep `quality:conditional` despite matching a required verification name.
+   */
+  readonly conditionalVerificationTasks?: readonly string[];
+};
+
 type ScriptRole =
   | "quality:light"
   | "quality:heavy"
@@ -58,6 +69,11 @@ const publicGateNames = new Set<TaskGate>([
   "check:heavy",
   "check:full",
   "fix",
+]);
+
+const requiredVerificationRoles = new Set<ScriptRole>([
+  "quality:light",
+  "quality:heavy",
 ]);
 
 const defaultEntryCommand = "node --conditions=source scripts/task-gates.ts";
@@ -184,16 +200,17 @@ function protectedVerificationTask(task: TurboTask): boolean {
     task.name.startsWith("check:") ||
     task.name === "test" ||
     task.name.startsWith("test:") ||
-    task.name === "verule" ||
     task.name === "lint" ||
     task.name === "typecheck" ||
-    task.name === "format:check"
+    task.name === "format:check" ||
+    task.name === "boundaries"
   );
 }
 
 function assignRole(
   task: Omit<TurboTask, "role">,
   diagnostics: string[],
+  conditionalVerificationTasks: ReadonlySet<string>,
 ): ScriptRole | undefined {
   const roles = roleTags(task.tags);
   const isPublicGate = publicGateTask(task);
@@ -229,9 +246,17 @@ function assignRole(
     );
     return undefined;
   }
-  if (protectedVerificationTask(task) && !scriptRole.startsWith("quality:")) {
+  if (
+    !isPublicGate &&
+    protectedVerificationTask(task) &&
+    !requiredVerificationRoles.has(scriptRole) &&
+    !(
+      scriptRole === "quality:conditional" &&
+      conditionalVerificationTasks.has(task.fullName)
+    )
+  ) {
     diagnostics.push(
-      `${task.fullName} is a reserved verification task and cannot be assigned non-verification role ${scriptRole}`,
+      `${task.fullName} is a required verification task and must declare quality:light or quality:heavy, got ${scriptRole}`,
     );
     return undefined;
   }
@@ -242,7 +267,8 @@ function assignRole(
 function readTaskDirectory(
   cwd: string,
   entryCommand: string,
-  turboCommand?: TurboCommand,
+  turboCommand: TurboCommand | undefined,
+  conditionalVerificationTasks: ReadonlySet<string>,
 ): {
   readonly tasks: readonly TurboTask[];
   readonly diagnostics: readonly string[];
@@ -281,7 +307,6 @@ function readTaskDirectory(
 
   const diagnostics: string[] = [];
   const tasks: TurboTask[] = [];
-  let rootVeruleCoversReferences = false;
   for (const packageItem of packageItems) {
     if (!isRecord(packageItem) || !isNonEmptyString(packageItem.name)) {
       diagnostics.push(
@@ -341,15 +366,11 @@ function readTaskDirectory(
         continue;
       }
 
-      const role = assignRole(taskWithoutRole, diagnostics);
-      if (
-        fullName === "//#verule" &&
-        role === "quality:light" &&
-        script === "verule check" &&
-        command === "verule check"
-      ) {
-        rootVeruleCoversReferences = true;
-      }
+      const role = assignRole(
+        taskWithoutRole,
+        diagnostics,
+        conditionalVerificationTasks,
+      );
       tasks.push(
         role === undefined ? taskWithoutRole : { ...taskWithoutRole, role },
       );
@@ -361,24 +382,6 @@ function readTaskDirectory(
       !tasks.some((task) => task.packageName === "//" && task.name === name)
     ) {
       diagnostics.push(`Missing root public gate entry ${name}`);
-    }
-  }
-
-  // The reference root's Verule task is active in generated workspaces. Here,
-  // the scaffold repository's root session already analyzes the same sources.
-  const referenceVeruleIndex = tasks.findIndex(
-    (task) => task.fullName === "@ykdz/reference-workspace-root#verule",
-  );
-  if (referenceVeruleIndex >= 0) {
-    if (rootVeruleCoversReferences) {
-      tasks[referenceVeruleIndex] = {
-        ...tasks[referenceVeruleIndex]!,
-        role: "quality:conditional",
-      };
-    } else {
-      diagnostics.push(
-        "Reference workspace Verule coverage requires the root quality:light verule check task",
-      );
     }
   }
 
@@ -515,6 +518,7 @@ export function inspectTaskGate(
   cwd = process.cwd(),
   entryCommand = defaultEntryCommand,
   turboCommand?: TurboCommand,
+  options?: TaskGateOptions,
 ): {
   readonly diagnostics: readonly string[];
   readonly plans: readonly {
@@ -531,7 +535,15 @@ export function inspectTaskGate(
     };
   }
 
-  const directory = readTaskDirectory(cwd, entryCommand, turboCommand);
+  const conditionalVerificationTasks = new Set(
+    options?.conditionalVerificationTasks ?? [],
+  );
+  const directory = readTaskDirectory(
+    cwd,
+    entryCommand,
+    turboCommand,
+    conditionalVerificationTasks,
+  );
   if (directory.diagnostics.length > 0) {
     return {
       diagnostics: directory.diagnostics,
@@ -603,11 +615,14 @@ export async function runTaskGate(
   gate: TaskGate,
   cwd = process.cwd(),
   entryCommand = defaultEntryCommand,
+  options?: TaskGateOptions,
 ): Promise<number> {
   const { diagnostics, plans, conditionalTasks } = inspectTaskGate(
     gate,
     cwd,
     entryCommand,
+    undefined,
+    options,
   );
   if (diagnostics.length > 0) {
     report(diagnostics.join("\n"));
@@ -647,6 +662,7 @@ export async function runTaskGate(
  */
 export async function runTaskGateCli(
   entryCommand = defaultEntryCommand,
+  options?: TaskGateOptions,
 ): Promise<void> {
   const [gate, ...extraArguments] = process.argv.slice(2);
   if (
@@ -664,6 +680,7 @@ export async function runTaskGateCli(
       gate as TaskGate,
       process.cwd(),
       entryCommand,
+      options,
     );
   } catch (error) {
     report(

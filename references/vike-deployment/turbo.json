@@ -21,16 +21,6 @@
       "cache": false,
       "tags": ["work:preparation"]
     },
-    "database:prepare:e2e": {
-      "dependsOn": [],
-      "cache": false,
-      "tags": ["work:preparation"]
-    },
-    "database:prepare:test": {
-      "dependsOn": [],
-      "cache": false,
-      "tags": ["work:preparation"]
-    },
     "format:check": {
       "inputs": [],
       "outputs": [],
@@ -54,6 +44,10 @@
       "outputs": [],
       "cache": false,
       "tags": ["work:repair"]
+    },
+    "test": {
+      "outputs": [],
+      "tags": ["quality:light"]
     },
     "typecheck": {
       "dependsOn": ["^typecheck"],

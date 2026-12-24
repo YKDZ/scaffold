@@ -14,16 +14,16 @@
     "check:heavy": "node --conditions=source scripts/task-gates.ts check:heavy",
     "check:full": "node --conditions=source scripts/task-gates.ts check:full",
     "fix": "node --conditions=source scripts/task-gates.ts fix",
+    "verify:published-apps": "node --conditions=source scripts/verify-published-apps.ts",
     "boundaries": "turbo boundaries",
     "publication:pack": "turbo run build && changeset pack --out-dir .changeset/packed",
-    "publication:publish": "changeset publish --from-pack-dir .changeset/packed",
-    "verule": "verule check"
+    "publication:publish": "changeset publish --from-pack-dir .changeset/packed"
   },
   "devDependencies": {
-    "@boringparts/verule": "catalog:",
     "@changesets/cli": "catalog:",
     "@devcontainers/cli": "catalog:",
     "@types/node": "catalog:",
+    "@ykdz/reference-tooling-config": "workspace:./references/tooling-config",
     "@ykdz/tooling-config": "workspace:./packages/tooling-config",
     "oxfmt": "catalog:",
     "oxlint": "catalog:",
@@ -34,9 +34,9 @@
   "devEngines": {
     "runtime": {
       "name": "node",
-      "version": "26.14.0",
+      "version": "26.15.1",
       "onFail": "download"
     }
   },
-  "packageManager": "pnpm@12.25.1"
+  "packageManager": "pnpm@12.30.1"
 }

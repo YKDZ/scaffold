@@ -13,7 +13,6 @@ import { parse as parseYaml } from "yaml";
 
 import { singletonPackages, workspaceRoot } from "./base-packages.ts";
 import { builtInPresets } from "./built-in.ts";
-import { createToolingConfigTransform } from "./tooling-config-transform.ts";
 
 const targetPolicyResourcePath = "resources/workspace-policy.yaml";
 const dependencyFields = [
@@ -182,28 +181,10 @@ export function createScaffoldCatalog(options: {
         presets,
       );
 
-  const referenceDirs = new Set(
-    presets.flatMap(({ nodes }) =>
-      nodes.map(({ referencePackage }) => referencePackage.sourceDir),
-    ),
-  );
-  const typescriptReferenceDirs = new Set(
-    [...referenceDirs].filter(
-      (dir) =>
-        options.source.tryReadPackageText(dir, "tsconfig.json") !== undefined,
-    ),
-  );
-
   return {
     source: options.source,
     workspaceRoot,
-    singletonPackages: singletonPackages.map((singleton) => ({
-      ...singleton,
-      referencePackage: {
-        ...singleton.referencePackage,
-        transformFiles: createToolingConfigTransform(typescriptReferenceDirs),
-      },
-    })),
+    singletonPackages,
     presets,
     workspacePolicy,
   };

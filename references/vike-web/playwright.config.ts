@@ -1,15 +1,6 @@
-import { mkdirSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
-import net from "node:net";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-
 import { defineConfig, devices } from "@playwright/test";
 
 const externalReadinessTimeoutMs = 30_000;
-const stateFile = fileURLToPath(
-  new URL("./node_modules/.tmp/playwright-port", import.meta.url),
-);
 
 function externalBaseUrl(): string | undefined {
   const configured = process.env.PLAYWRIGHT_EXTERNAL_BASE_URL;
@@ -31,34 +22,6 @@ function externalBaseUrl(): string | undefined {
     );
   }
   return configured;
-}
-
-function availablePort(): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const server = net.createServer();
-
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-
-      if (typeof address !== "object" || address === null) {
-        server.close(() => {
-          reject(new Error("Could not allocate a Playwright web port"));
-        });
-        return;
-      }
-
-      const port = String(address.port);
-      server.close((error) => {
-        if (error) {
-          reject(error);
-          return;
-        }
-
-        resolve(port);
-      });
-    });
-  });
 }
 
 async function awaitExternalService(baseUrl: string): Promise<void> {
@@ -84,42 +47,29 @@ async function awaitExternalService(baseUrl: string): Promise<void> {
   );
 }
 
-async function sharedPort(envName: string): Promise<string> {
-  const envPort = process.env[envName];
-  if (envPort !== undefined) {
-    return envPort;
-  }
-  try {
-    return await readFile(stateFile, "utf8");
-  } catch {
-    const port = await availablePort();
-    mkdirSync(path.dirname(stateFile), { recursive: true });
-    await writeFile(stateFile, port, "utf8");
-    return port;
-  }
-}
-
 const externalServiceUrl = externalBaseUrl();
 const usesExternalService = externalServiceUrl !== undefined;
-let previewUrl: string;
+const outputDir =
+  process.env.PLAYWRIGHT_OUTPUT_DIR ??
+  (usesExternalService ? "test-results/deployment" : "test-results/e2e");
+const reportDir =
+  process.env.PLAYWRIGHT_REPORT_DIR ??
+  (usesExternalService
+    ? "playwright-report/deployment"
+    : "playwright-report/e2e");
 
-if (externalServiceUrl === undefined) {
-  const port = await sharedPort("PLAYWRIGHT_WEB_PORT");
-  previewUrl = `http://127.0.0.1:${port}`;
-  process.env.PORT = port;
-} else {
-  previewUrl = externalServiceUrl;
+if (externalServiceUrl !== undefined) {
   await awaitExternalService(externalServiceUrl);
 }
 
 export default defineConfig({
   testDir: "./test/e2e",
   timeout: 60_000,
-  outputDir: usesExternalService
-    ? "test-results/deployment"
-    : "test-results/e2e",
+  outputDir,
   use: {
-    baseURL: previewUrl,
+    ...(externalServiceUrl === undefined
+      ? {}
+      : { baseURL: externalServiceUrl }),
     trace: "retain-on-failure",
   },
   reporter: [
@@ -127,22 +77,24 @@ export default defineConfig({
     [
       "html",
       {
-        outputFolder: usesExternalService
-          ? "playwright-report/deployment"
-          : "playwright-report/e2e",
+        outputFolder: reportDir,
+        open: "never",
       },
     ],
   ],
-  ...(usesExternalService
-    ? {}
-    : { globalTeardown: "./test/playwright-teardown.ts" }),
   ...(externalServiceUrl === undefined
     ? {
         webServer: {
           command: "node dist/server/index.mjs",
-          reuseExistingServer: !process.env.CI,
+          // Bind port 0 so srvx lets the OS allocate a free port without pre-probing races,
+          // and clear TEST because srvx suppresses "Listening on:" when TEST is truthy.
+          env: { PORT: "0", TEST: "" },
+          reuseExistingServer: false,
           timeout: 60_000,
-          url: previewUrl,
+          wait: {
+            stdout:
+              /Listening on:\s+(?<PLAYWRIGHT_WEB_URL>http:\/\/(?:localhost|127\.0\.0\.1):\d+)/,
+          },
         },
       }
     : {}),

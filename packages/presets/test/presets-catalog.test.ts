@@ -72,115 +72,46 @@ void describe("@ykdz/presets catalog and policy isolation", () => {
     );
   });
 
-  void it("projects only applicable Verule rules and TypeScript projects", () => {
+  void it("projects shared tooling config cleanly and retains TypeScript 6 only for Vue presets", () => {
     const catalog = bindTemplateCatalog(
       createScaffoldCatalog({ source: createWorkspaceSourceContext(repoRoot) }),
     );
-    const vikeProjects = [
-      "apps/web/tsconfig.json",
-      "packages/db/tsconfig.json",
-      "packages/migrations/tsconfig.json",
-      "packages/deployment/tsconfig.json",
-    ];
-    const cliRules = ["cli-no-global-output", "cli-no-process-exit"] as const;
-    const vikeRules = [
-      "drizzle-row-projection",
-      "package-fs-boundary",
-      "telefunc-validate-input-before-db-write",
-      "vike-before-hono-routes",
-      "vike-db-connection-cleanup",
-    ] as const;
-    const ruleNames = {
-      "cli-no-global-output": "cliNoGlobalOutput",
-      "cli-no-process-exit": "cliNoProcessExit",
-      "drizzle-row-projection": "drizzleRowProjectionRule",
-      "package-fs-boundary": "packageFsBoundary",
-      "telefunc-validate-input-before-db-write":
-        "telefuncValidateInputBeforeDbWrite",
-      "vike-before-hono-routes": "vikeBeforeHonoRoutes",
-      "vike-db-connection-cleanup": "vikeDbConnectionCleanup",
-    };
-    for (const [presetSpecs, projects, expectedRules] of [
-      [["ts-lib"], ["packages/lib/tsconfig.json"], ["package-fs-boundary"]],
-      [
-        ["node-lib"],
-        ["packages/node-lib/tsconfig.json"],
-        ["package-fs-boundary"],
-      ],
-      [
-        ["ts-cli"],
-        ["packages/cli/tsconfig.json"],
-        [...cliRules, "package-fs-boundary"],
-      ],
-      [["rust-bin"], [], []],
-      [["vike-app"], vikeProjects, vikeRules],
-      [
-        ["vike-app", "ts-cli"],
-        [...vikeProjects, "packages/cli/tsconfig.json"],
-        [...cliRules, ...vikeRules],
-      ],
+    for (const [presetSpecs, expectsTypeScript6] of [
+      [["ts-lib"], false],
+      [["node-lib"], false],
+      [["ts-cli"], false],
+      [["rust-bin"], false],
+      [["vue-app"], true],
+      [["vue-hono-app"], true],
+      [["vike-app"], true],
+      [["vike-app", "ts-cli"], true],
     ] as const) {
       const preset = presetSpecs.join("+");
       const planned = catalog.planProject({
         cwd: repoRoot,
-        dir: `/tmp/verule-${presetSpecs.join("-")}`,
+        dir: `/tmp/projection-${presetSpecs.join("-")}`,
         presetSpecs,
       });
       assert.ok(planned.ok, preset);
       const { entries } = catalog.buildProjectProjection(planned.blueprint);
       const tooling = "packages/tooling-config";
-      const config = projectionText(entries, `${tooling}/verule.ts`);
-      const root = JSON.parse(projectionText(entries, "package.json")) as {
-        readonly scripts: Readonly<Record<string, string>>;
-      };
-      assert.equal(root.scripts.verule, "verule check", preset);
+      assert.ok(
+        entries.some(({ path }) => path === `${tooling}/oxlint.config.ts`),
+        preset,
+      );
+      assert.ok(
+        entries.some(({ path }) => path === `${tooling}/oxfmt.config.ts`),
+        preset,
+      );
       const rootTasks = JSON.parse(projectionText(entries, "turbo.json")) as {
         readonly globalDependencies: readonly string[];
-        readonly tasks: Readonly<
-          Record<string, { readonly tags: readonly string[] }>
-        >;
       };
       assert.ok(
-        rootTasks.globalDependencies.includes("verule.config.ts"),
+        rootTasks.globalDependencies.includes("oxlint.config.ts"),
         preset,
       );
-      assert.deepStrictEqual(
-        rootTasks.tasks["//#verule"]?.tags,
-        ["quality:light"],
-        preset,
-      );
-      assert.deepStrictEqual(
-        Array.from(
-          config.matchAll(/"([^"]*tsconfig\.json)"/gu),
-          ([, item]) => item,
-        ),
-        ["tsconfig.json", `${tooling}/tsconfig.json`, ...projects],
-        preset,
-      );
-      assert.deepStrictEqual(
-        entries
-          .filter(({ path }) => path.startsWith(`${tooling}/rules/`))
-          .map(({ path }) => path.slice(`${tooling}/rules/`.length, -3))
-          .sort(),
-        expectedRules,
-        preset,
-      );
-      assert.equal(
-        entries.some(({ path }) => path === `${tooling}/cli-call-sites.ts`),
-        presetSpecs.some((spec) => spec === "ts-cli"),
-        preset,
-      );
-      const manifest = JSON.parse(
-        projectionText(entries, `${tooling}/package.json`),
-      ) as {
-        readonly exports: Readonly<Record<string, string>>;
-        readonly devDependencies: Readonly<Record<string, string>>;
-      };
-      assert.deepStrictEqual(
-        Object.keys(manifest.exports)
-          .filter((key) => key.startsWith("./rules/"))
-          .sort(),
-        expectedRules.map((rule) => `./rules/${rule}`),
+      assert.ok(
+        rootTasks.globalDependencies.includes("oxfmt.config.ts"),
         preset,
       );
       const workspace = parseYaml(
@@ -188,31 +119,9 @@ void describe("@ykdz/presets catalog and policy isolation", () => {
       ) as {
         readonly catalog: Readonly<Record<string, string>>;
       };
-      const hasVike = presetSpecs.some((spec) => spec === "vike-app");
       assert.equal(
-        entries.some(({ path }) => path === `${tooling}/vike-analysis.ts`),
-        hasVike,
-        preset,
-      );
-      for (const extractor of ["@tssae/drizzle", "@tssae/zod", "typescript"]) {
-        assert.equal(
-          manifest.devDependencies[extractor],
-          hasVike ? "catalog:" : undefined,
-          preset,
-        );
-        assert.equal(extractor in workspace.catalog, hasVike, preset);
-      }
-      for (const rule of expectedRules) {
-        assert.ok(config.includes(`./rules/${rule}.ts`), preset);
-      }
-      const enabledRules = /rules: \[([^\]]*)\]/u.exec(config)?.[1];
-      assert.notEqual(enabledRules, undefined, preset);
-      assert.deepStrictEqual(
-        enabledRules
-          ?.split(",")
-          .map((name) => name.trim())
-          .filter(Boolean),
-        expectedRules.map((rule) => ruleNames[rule]),
+        "typescript" in workspace.catalog,
+        expectsTypeScript6,
         preset,
       );
     }
@@ -233,11 +142,7 @@ void describe("@ykdz/presets catalog and policy isolation", () => {
         `Policy catalog "${dep}" must not leak file: spec "${spec}"`,
       );
     }
-    assert.deepStrictEqual(policy.minimumReleaseAgeExclude, [
-      "@boringparts/*",
-      "tssae",
-      "@tssae/*",
-    ]);
+    assert.deepStrictEqual(policy.minimumReleaseAgeExclude, ["@boringparts/*"]);
 
     const bound = bindTemplateCatalog(
       createScaffoldCatalog({

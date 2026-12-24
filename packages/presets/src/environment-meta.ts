@@ -11,8 +11,8 @@ export const frontendVscodeMeta: WorkspaceEnvironment = {
 };
 
 /**
- * Builds the Playwright browser-test devcontainer layer and build arg for a frontend
- * reference package that owns `resources/devcontainer/browser-test.Dockerfile`.
+ * Builds the Playwright browser-test devcontainer layer, build arg, and Dependabot
+ * group for a frontend reference package that owns `resources/devcontainer/browser-test.Dockerfile`.
  */
 export function browserTestDevcontainerMeta(
   context: WorkspaceEnvironmentContext,
@@ -34,6 +34,13 @@ export function browserTestDevcontainerMeta(
       ],
       buildArgs: {
         PLAYWRIGHT_CLI_PACKAGE: `@playwright/test@${playwrightVersion}`,
+      },
+    },
+    dependabot: {
+      npmGroups: {
+        playwright: {
+          patterns: ["@playwright/test", "playwright"],
+        },
       },
     },
   };

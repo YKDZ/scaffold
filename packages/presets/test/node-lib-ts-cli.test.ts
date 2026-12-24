@@ -113,8 +113,6 @@ void describe("ts-lib, node-lib, and ts-cli presets", () => {
     });
     assert.deepStrictEqual(workspaceYaml.minimumReleaseAgeExclude, [
       "@boringparts/*",
-      "tssae",
-      "@tssae/*",
     ]);
   });
 
@@ -167,8 +165,6 @@ void describe("ts-lib, node-lib, and ts-cli presets", () => {
     });
     assert.deepStrictEqual(workspaceYaml.minimumReleaseAgeExclude, [
       "@boringparts/*",
-      "tssae",
-      "@tssae/*",
     ]);
   });
 

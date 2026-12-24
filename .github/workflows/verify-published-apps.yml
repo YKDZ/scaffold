@@ -1,0 +1,42 @@
+name: Verify Published App Builds
+
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify-published-apps:
+    name: Published CLI First-Time App Builds
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Set up pnpm and Node.js
+        uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          node-version-file: false
+          install: false
+          cache: false
+      - name: Verify published @ykdz/scaffold app builds
+        run: pnpm --config.verify-deps-before-run=false run verify:published-apps --report-dir .ci-published-app-builds
+      - name: Upload published app build report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: published-app-builds-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .ci-published-app-builds
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 30

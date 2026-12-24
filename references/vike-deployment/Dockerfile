@@ -2,14 +2,13 @@
 
 ARG DEPLOYMENT_BUILD_ID="local"
 
-FROM node:26.14.0-bookworm-slim AS base
+FROM node:26.15.1-bookworm-slim AS base
 ARG APPLICATION_PACKAGE_NAME
 ARG DATABASE_PACKAGE_NAME
 ARG MIGRATION_PACKAGE_NAME
-COPY --from=ghcr.io/pnpm/pnpm:12.25.1 /opt/pnpm /opt/pnpm
+COPY --from=ghcr.io/pnpm/pnpm:12.30.1 /opt/pnpm /opt/pnpm
 RUN for bin in pnpm pn pnpx pnx; do ln -s "/opt/pnpm/pnpm" "/usr/local/bin/$bin"; done
 WORKDIR /repo
-COPY package.json ./
 
 FROM base AS pruner
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
@@ -17,12 +16,13 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates curl \
   && rm -rf /var/lib/apt/lists/* \
-  && curl -fsSL https://turborepo.dev/install | sh -s -- --version 2.11.13 --install-dir /usr/local/bin --no-modify-path
+  && curl -fsSL https://turborepo.dev/install | sh -s -- --version 2.11.17 --install-dir /usr/local/bin --no-modify-path
 COPY . .
 RUN turbo prune "$APPLICATION_PACKAGE_NAME" "$MIGRATION_PACKAGE_NAME" --docker
 
 FROM base AS build
 ARG ENTRYPOINT_SCRIPT_PATH="scripts/container-entrypoint.sh"
+COPY package.json ./
 COPY --from=pruner /repo/out/json/pnpm-lock.yaml ./pnpm-lock.yaml
 COPY --from=pruner /repo/out/json/pnpm-workspace.yaml ./pnpm-workspace.yaml
 RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store pnpm fetch
@@ -34,7 +34,7 @@ RUN pnpm exec turbo run build --filter="$APPLICATION_PACKAGE_NAME" --filter="$MI
 RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store pnpm --config.inject-workspace-packages=true --filter "$APPLICATION_PACKAGE_NAME" deploy --prod /runtime-deploy
 RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store pnpm --config.inject-workspace-packages=true --filter "$MIGRATION_PACKAGE_NAME" deploy --prod /migration-deploy
 
-FROM node:26.14.0-bookworm-slim AS application-runtime
+FROM node:26.15.1-bookworm-slim AS application-runtime
 ARG APPLICATION_PACKAGE_PATH
 ENV NODE_ENV="production"
 WORKDIR /app
