@@ -26,8 +26,6 @@ overrides:
 
 minimumReleaseAgeExclude:
   - "@boringparts/*"
-  - tssae
-  - "@tssae/*"
 
 packages:
   - packages/*
@@ -36,14 +34,11 @@ packages:
 catalog:
   "@boringparts/cli-contract": 0.7.0
   "@boringparts/template": ^0.6.0
-  "@boringparts/verule": 0.2.1
   "@changesets/cli": 3.1.0
   "@devcontainers/cli": 0.91.0
   "@hono/node-server": ^2.1.11
   "@playwright/test": 1.65.1
   "@tailwindcss/vite": ^4.3.5
-  "@tssae/drizzle": 0.1.0
-  "@tssae/zod": 0.1.0
   "@types/node": ^26.0.0
   "@types/web-bluetooth": ^0.0.22
   "@vikejs/hono": ^0.4.4

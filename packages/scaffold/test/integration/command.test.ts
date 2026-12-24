@@ -232,8 +232,6 @@ void describe("scaffold CLI contract", () => {
       );
       assert.deepStrictEqual(workspaceYaml.minimumReleaseAgeExclude, [
         "@boringparts/*",
-        "tssae",
-        "@tssae/*",
       ]);
     });
   });
@@ -391,8 +389,6 @@ void describe("scaffold CLI contract", () => {
       assert.equal("hono" in (cliWorkspace.catalog ?? {}), false);
       assert.deepStrictEqual(cliWorkspace.minimumReleaseAgeExclude, [
         "@boringparts/*",
-        "tssae",
-        "@tssae/*",
       ]);
     });
   });

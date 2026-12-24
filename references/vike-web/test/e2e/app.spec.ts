@@ -1,6 +1,13 @@
 import { expect, test } from "@playwright/test";
 
-test("renders the Vike home page", async ({ page }) => {
+test("renders the Vike home page and serves health status", async ({
+  page,
+  request,
+}) => {
+  const health = await request.get("/api/health");
+  expect(health.status()).toBe(200);
+  expect(await health.json()).toEqual({ ok: true, service: "vike-app" });
+
   const todoTitle = `Write generated project E2E test ${Date.now()}`;
 
   // Vike can retain background browser requests after its interactive page is

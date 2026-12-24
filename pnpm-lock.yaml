@@ -189,9 +189,6 @@ catalogs:
     '@boringparts/template':
       specifier: ^0.6.0
       version: 0.6.0
-    '@boringparts/verule':
-      specifier: 0.2.1
-      version: 0.2.1
     '@changesets/cli':
       specifier: 3.1.0
       version: 3.1.0
@@ -207,12 +204,6 @@ catalogs:
     '@tailwindcss/vite':
       specifier: ^4.3.5
       version: 4.3.5
-    '@tssae/drizzle':
-      specifier: 0.1.0
-      version: 0.1.0
-    '@tssae/zod':
-      specifier: 0.1.0
-      version: 0.1.0
     '@types/node':
       specifier: ^26.0.0
       version: 26.6.11
@@ -322,9 +313,6 @@ importers:
 
   .:
     devDependencies:
-      '@boringparts/verule':
-        specifier: 'catalog:'
-        version: 0.2.1
       '@changesets/cli':
         specifier: 'catalog:'
         version: 3.1.0
@@ -435,15 +423,9 @@ importers:
 
   packages/tooling-config:
     devDependencies:
-      '@boringparts/verule':
-        specifier: 'catalog:'
-        version: 0.2.1
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
-      '@ykdz/reference-tooling-config':
-        specifier: workspace:*
-        version: link:../../references/tooling-config
       oxfmt:
         specifier: 'catalog:'
         version: 0.81.0
@@ -521,15 +503,6 @@ importers:
 
   references/tooling-config:
     devDependencies:
-      '@boringparts/verule':
-        specifier: 'catalog:'
-        version: 0.2.1
-      '@tssae/drizzle':
-        specifier: 'catalog:'
-        version: 0.1.0
-      '@tssae/zod':
-        specifier: 'catalog:'
-        version: 0.1.0
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
@@ -542,9 +515,6 @@ importers:
       tsrs:
         specifier: 'catalog:'
         version: 7.1.0-beta.tsrs6
-      typescript:
-        specifier: 'catalog:'
-        version: '@typescript/typescript6@6.0.2'
       typescript-7:
         specifier: 'catalog:'
         version: typescript@7.0.2
@@ -934,9 +904,6 @@ importers:
 
   references/workspace-root:
     devDependencies:
-      '@boringparts/verule':
-        specifier: 'catalog:'
-        version: 0.2.1
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
@@ -1041,11 +1008,6 @@ packages:
   '@boringparts/template@0.6.0':
     resolution: {integrity: sha512-Ry/ppnJXEzuk7CEEJ8lWdSN9GUZghreXWknwp0s0Lg+ZrIake8p3Eu/D6qngvZvoHFhxUMX9psmpdlGmU/ygjg==}
     engines: {node: '>=24.0.0'}
-
-  '@boringparts/verule@0.2.1':
-    resolution: {integrity: sha512-cmBHDmTBOdJpTZDncods0VOzW+3Imf80YQQ8iYsO9WJ1JTN8Exh8lWtKev1vb6ZdSJ/jz8yK9pTcmSOyPsvt+g==}
-    engines: {node: '>=24.0.0'}
-    hasBin: true
 
   '@brillout/import@0.2.6':
     resolution: {integrity: sha512-1GUTmADc8trUC1YSW2lp9r6PmwluMoEyHajnE1kxVdbKGD0wJOlq/DvTWMUqLtBDCnQR+n//qgMtz6HwA/lotA==}
@@ -1956,12 +1918,6 @@ packages:
     engines: {node: '>=16.20.0'}
     cpu: [x64]
     os: [win32]
-
-  '@tssae/drizzle@0.1.0':
-    resolution: {integrity: sha512-TachI3KlXrOFDnsgjpWV+sB9csB1yR5BZZsfj4mEf6Ol/byGMIJZKEAo/MuZnhSgkEkwmf4CYp7yM43v4vWiwQ==}
-
-  '@tssae/zod@0.1.0':
-    resolution: {integrity: sha512-cgkwqGKSXXZZTESsktoo+rf950+QIo1N7Qqhw8dXzjwga7S04aTKYSAnHsAJe6HGkWa/MMj1BCz41KvvkBeD9Q==}
 
   '@turbo/darwin-64@2.11.13':
     resolution: {integrity: sha512-5IT29i4j55E5O66+la7L8Y46ut7dFaNZqrgUIYYNtcpMt9Ql7aYnSQb/6tZ+prE2AfX1RBCAtRJE41txS2rG3w==}
@@ -3427,10 +3383,6 @@ packages:
     engines: {node: '>=16.20.0'}
     hasBin: true
 
-  tssae@0.2.2:
-    resolution: {integrity: sha512-OX5Wd+9ztydra05OweLPeelJSkjaDH1vsUYXRqdhj8/wtoDxWcEGSxJbb5/yg6WJ2Png3xtQy9DaUx0QnV1rQg==}
-    engines: {node: '>=24.0.0'}
-
   turbo@2.11.13:
     resolution: {integrity: sha512-2EZ8StW6tqaj71HGF60oUOmJrPQHidmZ5dcwv2VORofya9JthVrfZhxbzRMx/QxjPwYi754i2h5RFsZSDzpnaQ==}
     hasBin: true
@@ -3751,12 +3703,6 @@ snapshots:
   '@boringparts/template@0.6.0':
     dependencies:
       yaml: 2.9.1
-
-  '@boringparts/verule@0.2.1':
-    dependencies:
-      '@boringparts/cli-contract': 0.7.0
-      tssae: 0.2.2
-      zod: 4.6.7
 
   '@brillout/import@0.2.6': {}
 
@@ -4351,15 +4297,6 @@ snapshots:
 
   '@tsrs/win32-x64@7.1.0-beta.tsrs6':
     optional: true
-
-  '@tssae/drizzle@0.1.0':
-    dependencies:
-      '@tssae/zod': 0.1.0
-      tssae: 0.2.2
-
-  '@tssae/zod@0.1.0':
-    dependencies:
-      tssae: 0.2.2
 
   '@turbo/darwin-64@2.11.13':
     optional: true
@@ -5367,8 +5304,6 @@ snapshots:
       '@tsrs/linux-x64-musl': 7.1.0-beta.tsrs6
       '@tsrs/win32-arm64': 7.1.0-beta.tsrs6
       '@tsrs/win32-x64': 7.1.0-beta.tsrs6
-
-  tssae@0.2.2: {}
 
   turbo@2.11.13:
     optionalDependencies:

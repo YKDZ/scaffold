@@ -878,22 +878,6 @@ void describe("task-gates public gate entry", () => {
       await rm(reservedRoot, { recursive: true, force: true });
     }
 
-    const veruleRoot = await createWorkspace();
-    try {
-      await addRootTask(veruleRoot, "verule", ["work:on-demand"]);
-      const result = await runCommand("pnpm", ["run", "check"], {
-        cwd: veruleRoot,
-      });
-      assert.notEqual(result.exitCode, 0);
-      assert.match(
-        result.stderr,
-        /\/\/#verule is a reserved verification task.*work:on-demand/u,
-      );
-      assert.deepStrictEqual(await readRuns(veruleRoot), []);
-    } finally {
-      await rm(veruleRoot, { recursive: true, force: true });
-    }
-
     const danglingRoot = await createWorkspace();
     try {
       await addRootTask(danglingRoot, "verify:bridge", undefined, [], {
