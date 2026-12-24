@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -28,6 +28,45 @@ type PnpmListNode = {
   readonly path?: string;
   readonly dependencies?: Readonly<Record<string, PnpmListNode>>;
 };
+
+function runWithBrokenPipe(
+  executable: string,
+  args: readonly string[],
+  stream: "stdout" | "stderr",
+  cwd: string,
+): Promise<{
+  readonly exitCode: number | null;
+  readonly signal: NodeJS.Signals | null;
+  readonly stdout: string;
+  readonly stderr: string;
+}> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(executable, [...args], {
+      cwd,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stdout = "";
+    let stderr = "";
+    if (stream === "stdout") child.stdout.destroy();
+    else {
+      child.stdout.setEncoding("utf8");
+      child.stdout.on("data", (chunk: string) => {
+        stdout += chunk;
+      });
+    }
+    if (stream === "stderr") child.stderr.destroy();
+    else {
+      child.stderr.setEncoding("utf8");
+      child.stderr.on("data", (chunk: string) => {
+        stderr += chunk;
+      });
+    }
+    child.once("error", reject);
+    child.once("close", (exitCode, signal) => {
+      resolve({ exitCode, signal, stdout, stderr });
+    });
+  });
+}
 
 function runExec(
   command: string,
@@ -211,6 +250,28 @@ void test(
 
       const passed = await runJourneys({ mode: "packed", packedBin });
       assert.notStrictEqual(passed.length, 0);
+
+      if (process.platform !== "win32") {
+        const stdoutEpipe = await runWithBrokenPipe(
+          packedBin,
+          ["lookup", "ada"],
+          "stdout",
+          consumerDir,
+        );
+        assert.equal(stdoutEpipe.signal, null);
+        assert.equal(stdoutEpipe.exitCode, 0);
+        assert.equal(stdoutEpipe.stderr, "");
+
+        const stderrEpipe = await runWithBrokenPipe(
+          packedBin,
+          ["lookup", "missing"],
+          "stderr",
+          consumerDir,
+        );
+        assert.equal(stderrEpipe.signal, null);
+        assert.equal(stderrEpipe.exitCode, 70);
+        assert.equal(stderrEpipe.stdout, "");
+      }
     } finally {
       rmSync(tempRoot, { recursive: true, force: true });
     }

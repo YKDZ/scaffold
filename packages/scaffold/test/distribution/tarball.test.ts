@@ -6,6 +6,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -328,10 +329,81 @@ void exitCode;
         readonly kind: string;
         readonly schemaVersion: string;
         readonly name: string;
+        readonly children: readonly {
+          readonly command: string;
+          readonly nextArgv: readonly string[];
+        }[];
       };
       assert.equal(schemaOut.kind, "directory");
-      assert.equal(schemaOut.schemaVersion, "6");
+      assert.equal(schemaOut.schemaVersion, "7");
       assert.equal(schemaOut.name, "scaffold");
+
+      // Follow every v7 discovery link and replay every argv example against the installed CLI.
+      for (const child of schemaOut.children) {
+        const summaryResult = runCommand(
+          scaffoldBin,
+          child.nextArgv,
+          consumerDir,
+        );
+        assert.equal(summaryResult.status, 0, summaryResult.stderr);
+        assert.equal(summaryResult.stderr, "");
+        const summaryOut = JSON.parse(summaryResult.stdout) as {
+          readonly kind: string;
+          readonly schemaVersion: string;
+          readonly command: string;
+          readonly examples: readonly {
+            readonly argv: readonly string[];
+            readonly outputMode?: string;
+          }[];
+          readonly next: readonly {
+            readonly target: string;
+            readonly argv: readonly string[];
+          }[];
+        };
+        assert.equal(summaryOut.kind, "summary");
+        assert.equal(summaryOut.schemaVersion, "7");
+        assert.equal(summaryOut.command, child.command);
+        assert.ok(summaryOut.examples.length >= 2);
+        for (const example of summaryOut.examples) {
+          const replayDir = mkdtempSync(
+            path.join(tempRoot, `replay-${child.command}-`),
+          );
+          const replayResult = runCommand(scaffoldBin, example.argv, replayDir);
+          assert.equal(
+            replayResult.status,
+            0,
+            `${JSON.stringify(example.argv)}\n${replayResult.stderr}`,
+          );
+          assert.equal(replayResult.stderr, "");
+          if (example.outputMode === "text") {
+            assert.ok(replayResult.stdout.length > 0);
+          } else {
+            assert.partialDeepStrictEqual(JSON.parse(replayResult.stdout), {
+              schemaVersion: "3",
+              command: child.command,
+              outputMode: "structured",
+              kind: "data",
+            });
+          }
+        }
+        for (const nextEntry of summaryOut.next) {
+          const partResult = runCommand(
+            scaffoldBin,
+            nextEntry.argv,
+            consumerDir,
+          );
+          assert.equal(partResult.status, 0, nextEntry.target);
+          assert.equal(partResult.stderr, "", nextEntry.target);
+          const [partKind, partMode] = nextEntry.target.split(":");
+          assert.partialDeepStrictEqual(JSON.parse(partResult.stdout), {
+            kind: partKind,
+            schemaVersion: "7",
+            command: child.command,
+            path: [child.command],
+            ...(partMode === undefined ? {} : { mode: partMode }),
+          });
+        }
+      }
 
       const unknownPresetTarget = path.join(tempRoot, "unknown-preset-target");
       const unknownPresetResult = runCommand(
@@ -342,12 +414,14 @@ void exitCode;
       assert.equal(unknownPresetResult.status, 2);
       assert.equal(unknownPresetResult.stdout, "");
       const unknownPresetFailure = JSON.parse(unknownPresetResult.stderr) as {
+        readonly schemaVersion: string;
         readonly kind: string;
         readonly variant: string;
         readonly data: {
           readonly issues: readonly { readonly code: string }[];
         };
       };
+      assert.equal(unknownPresetFailure.schemaVersion, "3");
       assert.equal(unknownPresetFailure.kind, "failure");
       assert.equal(unknownPresetFailure.variant, "invalidRequest");
       assert.ok(
@@ -358,16 +432,50 @@ void exitCode;
       );
       assert.equal(existsSync(unknownPresetTarget), false);
 
+      const usageErrorResult = runCommand(
+        scaffoldBin,
+        ["unknown-subcommand"],
+        consumerDir,
+      );
+      assert.equal(usageErrorResult.status, 2);
+      assert.equal(usageErrorResult.stdout, "");
+      assert.partialDeepStrictEqual(JSON.parse(usageErrorResult.stderr), {
+        schemaVersion: "3",
+        kind: "usageFailure",
+      });
+
+      const nonEmptyDir = path.join(tempRoot, "existing-non-empty");
+      const sentinelFile = path.join(nonEmptyDir, "existing.txt");
+      mkdirSync(nonEmptyDir, { recursive: true });
+      writeFileSync(sentinelFile, "preserve me\n", "utf8");
+      const operationFailureResult = runCommand(
+        scaffoldBin,
+        ["init", nonEmptyDir, "--preset", "ts-lib"],
+        consumerDir,
+      );
+      assert.equal(operationFailureResult.status, 1);
+      assert.equal(operationFailureResult.stdout, "");
+      assert.partialDeepStrictEqual(JSON.parse(operationFailureResult.stderr), {
+        schemaVersion: "3",
+        kind: "failure",
+        variant: "operationFailed",
+        data: { targetDir: nonEmptyDir },
+      });
+      assert.equal(readFileSync(sentinelFile, "utf8"), "preserve me\n");
+      assert.equal(existsSync(path.join(nonEmptyDir, "package.json")), false);
+
       const presetsResult = runCommand(scaffoldBin, ["presets"], consumerDir);
       assert.equal(presetsResult.status, 0);
       assert.equal(presetsResult.stderr, "");
       const presetsResponse = JSON.parse(presetsResult.stdout) as {
+        readonly schemaVersion: string;
         readonly kind: string;
         readonly variant: string;
         readonly data: {
           readonly presets: readonly PresetSummaryEntry[];
         };
       };
+      assert.equal(presetsResponse.schemaVersion, "3");
       assert.equal(presetsResponse.kind, "data");
       assert.equal(presetsResponse.variant, "listed");
 
@@ -480,10 +588,29 @@ const code = await runCli({
 assert.equal(code, 0);
 assert.equal(stderr, "");
 const parsed = JSON.parse(stdout);
+assert.equal(parsed.schemaVersion, "3");
 assert.deepStrictEqual(
   parsed.data.presets.map((preset) => preset.name),
   ${JSON.stringify(publishedPresets.map((preset) => preset.name))},
 );
+const epipeExit = await runCli({
+  argv: ["node", "scaffold", "presets"],
+  cwd: process.cwd(),
+  identity: { commandName: "scaffold", version: ${JSON.stringify(packedManifest.version)} },
+  write: () => {
+    throw Object.assign(new Error("pipe"), { code: "EPIPE" });
+  },
+});
+assert.equal(epipeExit, 0);
+const stderrEpipeExit = await runCli({
+  argv: ["node", "scaffold", "unknown-subcommand"],
+  cwd: process.cwd(),
+  identity: { commandName: "scaffold", version: ${JSON.stringify(packedManifest.version)} },
+  write: () => {
+    throw Object.assign(new Error("pipe"), { code: "EPIPE" });
+  },
+});
+assert.equal(stderrEpipeExit, 70);
 `;
       runCommandOk(
         process.execPath,

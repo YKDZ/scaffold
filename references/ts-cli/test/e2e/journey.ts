@@ -15,6 +15,7 @@ export type CliJourneyResult = {
 
 export type CliJourneyContext = {
   readonly mode: CliJourneyMode;
+  readonly packedBin?: string;
   readonly packageRoot: string;
   readonly workDir: string;
 };
