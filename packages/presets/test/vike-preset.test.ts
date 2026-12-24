@@ -106,6 +106,7 @@ void describe("vike-app preset", () => {
       "format:write",
       "lint",
       "lint:fix",
+      "test",
       "typecheck",
     ]);
 

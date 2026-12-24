@@ -50,6 +50,10 @@
       "cache": false,
       "tags": ["work:repair"]
     },
+    "test": {
+      "outputs": [],
+      "tags": ["quality:light"]
+    },
     "typecheck": {
       "dependsOn": ["^typecheck"],
       "inputs": [],
