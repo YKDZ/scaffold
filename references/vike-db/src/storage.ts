@@ -2,7 +2,7 @@ import { rmSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export type DatabaseProfile = "dev" | "test" | "e2e";
+export type DatabaseProfile = "dev" | "e2e";
 
 function localProfile(): DatabaseProfile {
   const profile = process.env.DATABASE_PROFILE;
@@ -11,21 +11,19 @@ function localProfile(): DatabaseProfile {
       "DATABASE_FILE cannot be set together with local DATABASE_PROFILE",
     );
   }
-  if (profile === "dev" || profile === "test" || profile === "e2e") {
+  if (profile === "dev" || profile === "e2e") {
     return profile;
   }
-  throw new Error("DATABASE_PROFILE must be dev, test, or e2e");
+  throw new Error("DATABASE_PROFILE must be dev or e2e");
 }
 
 function localDatabaseStorageTarget(profile: DatabaseProfile): string {
-  switch (profile) {
-    case "dev":
-      return fileURLToPath(new URL("../.local/dev.sqlite", import.meta.url));
-    case "test":
-      return fileURLToPath(new URL("../.local/test.sqlite", import.meta.url));
-    case "e2e":
-      return fileURLToPath(new URL("../.local/e2e.sqlite", import.meta.url));
-  }
+  return fileURLToPath(
+    new URL(
+      profile === "dev" ? "../.local/dev.sqlite" : "../.local/e2e.sqlite",
+      import.meta.url,
+    ),
+  );
 }
 
 /**

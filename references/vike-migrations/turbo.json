@@ -46,6 +46,11 @@
       "cache": false,
       "tags": ["work:repair"]
     },
+    "test": {
+      "dependsOn": ["^build"],
+      "outputs": [],
+      "tags": ["quality:light"]
+    },
     "typecheck": {
       "dependsOn": ["^build"],
       "outputs": [],

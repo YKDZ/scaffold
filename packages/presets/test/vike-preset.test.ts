@@ -66,6 +66,49 @@ void describe("vike-app preset", () => {
     );
     assert.equal(deploymentPkg.dependencies["@acme-vike/web"], "workspace:*");
 
+    const dbPkg = JSON.parse(
+      projectionText(projection.entries, "packages/db/package.json"),
+    ) as { readonly scripts: Record<string, string> };
+    assert.equal(
+      dbPkg.scripts.test,
+      "node --conditions=source --test --test-reporter=spec 'test/**/*.test.ts'",
+    );
+    const dbTurbo = JSON.parse(
+      projectionText(projection.entries, "packages/db/turbo.json"),
+    ) as {
+      readonly tasks: Record<
+        string,
+        {
+          readonly dependsOn?: readonly string[];
+          readonly tags?: readonly string[];
+        }
+      >;
+    };
+    assert.deepEqual(dbTurbo.tasks.test?.dependsOn ?? [], []);
+    assert.deepEqual(dbTurbo.tasks.test?.tags, ["quality:light"]);
+
+    const migrationsTurbo = JSON.parse(
+      projectionText(projection.entries, "packages/migrations/turbo.json"),
+    ) as {
+      readonly tasks: Record<string, { readonly tags?: readonly string[] }>;
+    };
+    assert.deepEqual(migrationsTurbo.tasks.test?.tags, ["quality:light"]);
+
+    const deploymentTurbo = JSON.parse(
+      projectionText(projection.entries, "packages/deployment/turbo.json"),
+    ) as { readonly tasks: Record<string, unknown> };
+    assert.deepEqual(Object.keys(deploymentTurbo.tasks).toSorted(), [
+      "build",
+      "check:deployment",
+      "database:prepare:dev",
+      "database:prepare:e2e",
+      "format:check",
+      "format:write",
+      "lint",
+      "lint:fix",
+      "typecheck",
+    ]);
+
     const dockerfile = projectionText(
       projection.entries,
       ".devcontainer/Dockerfile",
