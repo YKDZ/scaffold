@@ -787,4 +787,32 @@ void describe("verify-published-apps script", () => {
       await rm(tempRoot, { recursive: true, force: true });
     }
   });
+
+  void it("accepts a leading -- separator forwarded by pnpm run", async () => {
+    const tempRoot = await mkdtemp(
+      path.join(os.tmpdir(), "verify-published-apps-test-"),
+    );
+    try {
+      const helpResult = await runScript(["--", "--help"], {
+        cwd: tempRoot,
+        env: process.env,
+      });
+      assert.equal(helpResult.code, 0, helpResult.stderr);
+      assert.match(helpResult.stdout, /Usage: verify-published-apps/u);
+
+      const reportDir = path.join(tempRoot, "report");
+      const fake = await createFakePnpm(tempRoot);
+      const runResult = await runScript(["--", "--report-dir", reportDir], {
+        cwd: tempRoot,
+        env: fake.envBase,
+      });
+      assert.equal(runResult.code, 0, runResult.stderr);
+      const report = JSON.parse(
+        await readFile(path.join(reportDir, "report.json"), "utf8"),
+      ) as RunReport;
+      assert.equal(report.status, "passed");
+    } finally {
+      await rm(tempRoot, { recursive: true, force: true });
+    }
+  });
 });

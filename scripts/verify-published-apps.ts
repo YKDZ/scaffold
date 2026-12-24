@@ -420,16 +420,17 @@ function parseCliArgs(argv: readonly string[]): {
   readonly help: boolean;
   readonly reportDir: string;
 } {
+  const args = argv[0] === "--" ? argv.slice(1) : argv;
   let reportDir: string | undefined;
   let help = false;
-  for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index];
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index];
     if (arg === "--help" || arg === "-h") {
       help = true;
       continue;
     }
     if (arg === "--report-dir") {
-      const value = argv[index + 1];
+      const value = args[index + 1];
       if (value === undefined || value.length === 0) {
         throw new CliUsageError("--report-dir requires a non-empty path");
       }

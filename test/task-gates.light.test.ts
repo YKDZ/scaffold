@@ -898,7 +898,7 @@ void describe("task-gates public gate entry", () => {
       { name: "test:dist", role: "quality:conditional" },
       { name: "lint", role: "work:on-demand" },
       { name: "typecheck", role: "quality:conditional" },
-      { name: "format:check", role: "quality:fix" },
+      { name: "format:check", role: "work:repair" },
       { name: "boundaries", role: "quality:conditional" },
       { name: "boundaries", role: "work:on-demand" },
       { name: "check:smoke", role: "quality:conditional" },
