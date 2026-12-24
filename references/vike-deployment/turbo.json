@@ -21,11 +21,6 @@
       "cache": false,
       "tags": ["work:preparation"]
     },
-    "database:prepare:e2e": {
-      "dependsOn": [],
-      "cache": false,
-      "tags": ["work:preparation"]
-    },
     "format:check": {
       "inputs": [],
       "outputs": [],

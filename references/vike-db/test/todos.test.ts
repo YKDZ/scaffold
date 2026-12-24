@@ -10,7 +10,7 @@ import { closeDatabase, createDatabase } from "@ykdz/reference-vike-db";
 
 import { completeTodo, createTodo, listTodos } from "#db/queries/todos";
 import { assertDatabaseReady } from "#db/readiness";
-import { databaseStorageTarget, resetDatabaseStorageTarget } from "#db/storage";
+import { databaseStorageTarget } from "#db/storage";
 
 const packageRoot = fileURLToPath(new URL("..", import.meta.url));
 const sqliteSidecarSuffixes = ["", "-journal", "-wal", "-shm"] as const;
@@ -73,15 +73,13 @@ async function withTempDatabase(
 }
 
 void describe("todo database", () => {
-  void it("resolves dev, e2e, and absolute deployment targets while rejecting removed test profile", () => {
-    for (const profile of ["dev", "e2e"] as const) {
-      withEnv({ DATABASE_PROFILE: profile, DATABASE_FILE: undefined }, () => {
-        assert.equal(
-          databaseStorageTarget(),
-          path.join(packageRoot, ".local", `${profile}.sqlite`),
-        );
-      });
-    }
+  void it("resolves dev and absolute deployment targets while rejecting removed e2e and test profiles", () => {
+    withEnv({ DATABASE_PROFILE: "dev", DATABASE_FILE: undefined }, () => {
+      assert.equal(
+        databaseStorageTarget(),
+        path.join(packageRoot, ".local", "dev.sqlite"),
+      );
+    });
 
     const externalTarget = path.join(tmpdir(), "vike-external.sqlite");
     withEnv(
@@ -91,17 +89,20 @@ void describe("todo database", () => {
       },
     );
 
-    withEnv({ DATABASE_PROFILE: "test", DATABASE_FILE: undefined }, () => {
-      assert.throws(() => databaseStorageTarget(), /dev or e2e/);
-      assert.throws(() => resetDatabaseStorageTarget(), /dev or e2e/);
-    });
+    for (const removedProfile of ["e2e", "test"] as const) {
+      withEnv(
+        { DATABASE_PROFILE: removedProfile, DATABASE_FILE: undefined },
+        () => {
+          assert.throws(
+            () => databaseStorageTarget(),
+            /DATABASE_PROFILE must be dev/,
+          );
+        },
+      );
+    }
 
     withEnv({ DATABASE_PROFILE: "dev", DATABASE_FILE: externalTarget }, () => {
       assert.throws(() => databaseStorageTarget(), /cannot be set together/);
-      assert.throws(
-        () => resetDatabaseStorageTarget(),
-        /cannot be set together/,
-      );
     });
 
     withEnv(

@@ -716,6 +716,9 @@ importers:
       '@ykdz/reference-tooling-config':
         specifier: workspace:*
         version: link:../tooling-config
+      '@ykdz/reference-vike-migrations':
+        specifier: workspace:*
+        version: link:../vike-migrations
       oxfmt:
         specifier: 'catalog:'
         version: 0.84.0
