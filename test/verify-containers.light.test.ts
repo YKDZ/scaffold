@@ -187,6 +187,181 @@ process.exit(0);
   return { repoDir, binDir, callLogPath };
 }
 
+async function createFakePackagedBuildEnv(
+  tempRoot: string,
+  options: {
+    readonly stalePresets: readonly string[];
+    readonly currentPresets: readonly string[];
+  },
+): Promise<{
+  readonly repoDir: string;
+  readonly binDir: string;
+  readonly callLogPath: string;
+  readonly presetSourcePath: string;
+}> {
+  const { repoDir, binDir, callLogPath } = await createFakeRepoAndBin(tempRoot);
+  const scaffoldPkgDir = path.join(repoDir, "packages", "scaffold");
+  const distDir = path.join(scaffoldPkgDir, "dist");
+  const templatesDir = path.join(scaffoldPkgDir, "templates");
+  const presetSourcePath = path.join(tempRoot, "current-presets.json");
+
+  await mkdir(distDir, { recursive: true });
+  await mkdir(templatesDir, { recursive: true });
+  await writeFile(
+    presetSourcePath,
+    JSON.stringify(options.currentPresets),
+    "utf8",
+  );
+  await writeFile(
+    path.join(templatesDir, "workspace-policy.json"),
+    "{}\n",
+    "utf8",
+  );
+
+  const renderFakeScaffoldCli = (presets: readonly string[]): string =>
+    `#!/usr/bin/env node
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
+const args = process.argv.slice(2);
+if (args[0] === "--version") {
+  process.stdout.write("0.0.0-test\\n");
+  process.exit(0);
+}
+if (args[0] === "--schema") {
+  process.stdout.write("{}\\n");
+  process.exit(0);
+}
+if (args[0] === "presets") {
+  process.stdout.write(JSON.stringify({ data: { presets: ${JSON.stringify(
+    presets.map((name) => ({ name })),
+  )} } }) + "\\n");
+  process.exit(0);
+}
+if (args[0] === "init") {
+  const targetDir = args[1];
+  mkdirSync(path.join(targetDir, ".devcontainer"), { recursive: true });
+  writeFileSync(
+    path.join(targetDir, ".devcontainer", "devcontainer.json"),
+    JSON.stringify({ name: "generated-test" }),
+  );
+  if (process.env.FAKE_CALL_LOG) {
+    appendFileSync(
+      process.env.FAKE_CALL_LOG,
+      JSON.stringify({ cmd: "scaffold-init", presets: ${JSON.stringify(presets)}, args }) + "\\n",
+    );
+  }
+  process.exit(0);
+}
+process.exit(0);
+`;
+
+  const staleCliPath = path.join(distDir, "cli.js");
+  await writeFile(
+    staleCliPath,
+    renderFakeScaffoldCli(options.stalePresets),
+    "utf8",
+  );
+  await chmod(staleCliPath, 0o755);
+
+  const fakeTurbo = `#!/usr/bin/env node
+import { appendFileSync, chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+const args = process.argv.slice(2);
+appendFileSync(process.env.FAKE_CALL_LOG, JSON.stringify({ cmd: "turbo", args }) + "\\n");
+if (process.env.FAKE_FAIL_TURBO === "1") {
+  process.stderr.write("simulated turbo build failure\\n");
+  process.exit(1);
+}
+// Emit normal Turbo banner noise on stdout to verify JSON listing stays unpolluted.
+process.stdout.write("• Running @ykdz/scaffold#build in 1 package\\n");
+const presets = JSON.parse(readFileSync(process.env.FAKE_PRESET_SOURCE, "utf8"));
+const distDir = path.join(process.cwd(), "packages", "scaffold", "dist");
+const templatesDir = path.join(process.cwd(), "packages", "scaffold", "templates");
+mkdirSync(distDir, { recursive: true });
+mkdirSync(templatesDir, { recursive: true });
+const cliSource = \`#!/usr/bin/env node
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
+const args = process.argv.slice(2);
+if (args[0] === "--version") {
+  process.stdout.write("0.0.0-test\\\\n");
+  process.exit(0);
+}
+if (args[0] === "--schema") {
+  process.stdout.write("{}\\\\n");
+  process.exit(0);
+}
+if (args[0] === "presets") {
+  process.stdout.write(JSON.stringify({ data: { presets: \${JSON.stringify(presets.map((name) => ({ name })))} } }) + "\\\\n");
+  process.exit(0);
+}
+if (args[0] === "init") {
+  const targetDir = args[1];
+  mkdirSync(path.join(targetDir, ".devcontainer"), { recursive: true });
+  writeFileSync(path.join(targetDir, ".devcontainer", "devcontainer.json"), JSON.stringify({ name: "generated-test" }));
+  if (process.env.FAKE_CALL_LOG) {
+    appendFileSync(process.env.FAKE_CALL_LOG, JSON.stringify({ cmd: "scaffold-init", presets: \${JSON.stringify(presets)}, args }) + "\\\\n");
+  }
+  process.exit(0);
+}
+process.exit(0);
+\`;
+const cliPath = path.join(distDir, "cli.js");
+writeFileSync(cliPath, cliSource, "utf8");
+chmodSync(cliPath, 0o755);
+writeFileSync(path.join(templatesDir, "workspace-policy.json"), "{}\\n", "utf8");
+process.exit(0);
+`;
+
+  const fakePnpm = `#!/usr/bin/env node
+import { appendFileSync, copyFileSync, mkdirSync } from "node:fs";
+import path from "node:path";
+const args = process.argv.slice(2);
+appendFileSync(process.env.FAKE_CALL_LOG, JSON.stringify({ cmd: "pnpm", args }) + "\\n");
+const destIndex = args.indexOf("--pack-destination");
+if (args.includes("pack") && destIndex >= 0 && args[destIndex + 1] !== undefined) {
+  const packDir = args[destIndex + 1];
+  mkdirSync(packDir, { recursive: true });
+  const tarballPath = path.join(packDir, "ykdz-scaffold-test.tgz");
+  copyFileSync(path.join(process.cwd(), "packages", "scaffold", "dist", "cli.js"), tarballPath);
+  process.stdout.write(tarballPath + "\\n");
+  process.exit(0);
+}
+process.stderr.write("unexpected fake pnpm args: " + args.join(" ") + "\\n");
+process.exit(1);
+`;
+
+  const fakeNpm = `#!/usr/bin/env node
+import { appendFileSync, chmodSync, copyFileSync, mkdirSync } from "node:fs";
+import path from "node:path";
+const args = process.argv.slice(2);
+appendFileSync(process.env.FAKE_CALL_LOG, JSON.stringify({ cmd: "npm", args }) + "\\n");
+const tarballPath = args.at(-1);
+if (args[0] === "install" && tarballPath !== undefined) {
+  const binOutDir = path.join(process.cwd(), "node_modules", ".bin");
+  mkdirSync(binOutDir, { recursive: true });
+  const dest = path.join(binOutDir, "scaffold");
+  copyFileSync(tarballPath, dest);
+  chmodSync(dest, 0o755);
+  process.exit(0);
+}
+process.stderr.write("unexpected fake npm args: " + args.join(" ") + "\\n");
+process.exit(1);
+`;
+
+  for (const [name, content] of [
+    ["turbo", fakeTurbo],
+    ["pnpm", fakePnpm],
+    ["npm", fakeNpm],
+  ] as const) {
+    const filePath = path.join(binDir, name);
+    await writeFile(filePath, content, "utf8");
+    await chmod(filePath, 0o755);
+  }
+
+  return { repoDir, binDir, callLogPath, presetSourcePath };
+}
+
 async function readCalls(
   callLogPath: string,
 ): Promise<
@@ -613,6 +788,114 @@ if (args[0] === "exec" && args.join(" ").includes("pnpm run fix")) {
       );
       assert.ok(logsIndex >= 0, "expected diagnostics logs on SIGTERM");
       assert.ok(rmIndex > logsIndex, "expected cleanup after diagnostics");
+    } finally {
+      await rm(tempRoot, { recursive: true, force: true });
+    }
+  });
+
+  void it("refreshes stale built outputs via Turbo before listing preset scenarios", async () => {
+    const tempRoot = await mkdtemp(path.join(os.tmpdir(), "scaffold-vc-test-"));
+    try {
+      const { repoDir, binDir, callLogPath, presetSourcePath } =
+        await createFakePackagedBuildEnv(tempRoot, {
+          stalePresets: ["old-preset"],
+          currentPresets: ["new-preset"],
+        });
+
+      const result = await runScript(["--list-preset-scenarios-json"], {
+        cwd: repoDir,
+        env: {
+          ...process.env,
+          PATH: `${binDir}:${process.env.PATH ?? ""}`,
+          FAKE_CALL_LOG: callLogPath,
+          FAKE_PRESET_SOURCE: presetSourcePath,
+        },
+      });
+
+      assert.equal(result.code, 0, result.stderr);
+      assert.deepStrictEqual(JSON.parse(result.stdout), ["new-preset"]);
+
+      const calls = await readCalls(callLogPath);
+      const turboIndex = calls.findIndex(
+        (call) =>
+          call.cmd === "turbo" &&
+          call.args.includes("run") &&
+          call.args.includes("@ykdz/scaffold#build"),
+      );
+      const packIndex = calls.findIndex(
+        (call) => call.cmd === "pnpm" && call.args.includes("pack"),
+      );
+      assert.ok(
+        turboIndex >= 0,
+        `expected turbo run @ykdz/scaffold#build, got: ${JSON.stringify(calls)}`,
+      );
+      assert.ok(
+        packIndex > turboIndex,
+        "expected Turbo build to complete before packing",
+      );
+    } finally {
+      await rm(tempRoot, { recursive: true, force: true });
+    }
+  });
+
+  void it("refreshes stale built outputs for --scenario execution and refuses to fall back when Turbo fails", async () => {
+    const tempRoot = await mkdtemp(path.join(os.tmpdir(), "scaffold-vc-test-"));
+    try {
+      const { repoDir, binDir, callLogPath, presetSourcePath } =
+        await createFakePackagedBuildEnv(tempRoot, {
+          stalePresets: ["old-preset"],
+          currentPresets: ["new-preset"],
+        });
+
+      const failRes = await runScript(["--list-preset-scenarios-json"], {
+        cwd: repoDir,
+        env: {
+          ...process.env,
+          PATH: `${binDir}:${process.env.PATH ?? ""}`,
+          FAKE_CALL_LOG: callLogPath,
+          FAKE_PRESET_SOURCE: presetSourcePath,
+          FAKE_FAIL_TURBO: "1",
+        },
+      });
+      assert.notEqual(failRes.code, 0);
+      assert.equal(failRes.stdout, "");
+      assert.match(failRes.stderr, /simulated turbo build failure/u);
+      const failCalls = await readCalls(callLogPath);
+      assert.equal(
+        failCalls.some((call) => call.cmd === "pnpm"),
+        false,
+        "expected stale dist/ not to be packed when Turbo build fails",
+      );
+
+      const runLogPath = path.join(tempRoot, "run-calls.jsonl");
+      await writeFile(runLogPath, "", "utf8");
+      const runRes = await runScript(["--scenario", "new-preset"], {
+        cwd: repoDir,
+        env: {
+          ...process.env,
+          PATH: `${binDir}:${process.env.PATH ?? ""}`,
+          FAKE_CALL_LOG: runLogPath,
+          FAKE_PRESET_SOURCE: presetSourcePath,
+        },
+      });
+      assert.equal(runRes.code, 0, runRes.stderr);
+      assert.match(runRes.stdout, /==> \[new-preset\] PASSED/u);
+      const runCalls = await readCalls(runLogPath);
+      const initCall = runCalls.find((call) => call.cmd === "scaffold-init");
+      assert.ok(initCall !== undefined, "expected scaffold init to execute");
+      assert.deepStrictEqual(
+        (initCall as unknown as { readonly presets: readonly string[] })
+          .presets,
+        ["new-preset"],
+      );
+      const turboCallIndex = runCalls.findIndex(
+        (call) =>
+          call.cmd === "turbo" && call.args.includes("@ykdz/scaffold#build"),
+      );
+      const initCallIndex = runCalls.findIndex(
+        (call) => call.cmd === "scaffold-init",
+      );
+      assert.ok(turboCallIndex >= 0 && initCallIndex > turboCallIndex);
     } finally {
       await rm(tempRoot, { recursive: true, force: true });
     }

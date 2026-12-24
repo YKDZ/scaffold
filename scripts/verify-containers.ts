@@ -1318,20 +1318,26 @@ type PreparedPackagedScaffold = {
   readonly presetScenarios: readonly PresetScenario[];
 };
 
-function preparePackagedScaffold(
+async function preparePackagedScaffold(
   workspaceRoot: string,
   workDir: string,
   verbose: boolean,
-): PreparedPackagedScaffold {
-  const scaffoldPkgDir = path.join(workspaceRoot, "packages/scaffold");
-  if (
-    !existsSync(path.join(scaffoldPkgDir, "dist/cli.js")) ||
-    !existsSync(path.join(scaffoldPkgDir, "templates/workspace-policy.json"))
-  ) {
-    if (verbose) {
-      console.log("==> Building @ykdz/scaffold distribution");
-    }
-    runCaptured("pnpm", ["--filter", "@ykdz/scaffold", "run", "build"], {
+): Promise<PreparedPackagedScaffold> {
+  if (verbose) {
+    console.log("==> Ensuring @ykdz/scaffold build is current via Turbo");
+  }
+  const turboArgs = [
+    "run",
+    "@ykdz/scaffold#build",
+    "--output-logs=errors-only",
+  ];
+  // Always delegate freshness and input-hash caching to Turbo instead of trusting pre-existing dist/ files.
+  if (process.platform === "win32") {
+    await runCommand("pnpm", ["exec", "turbo", ...turboArgs], {
+      cwd: workspaceRoot,
+    });
+  } else {
+    await runCommand(resolveExecutable("turbo", workspaceRoot), turboArgs, {
       cwd: workspaceRoot,
     });
   }
@@ -1716,7 +1722,7 @@ async function main(): Promise<void> {
     const prepared =
       packWorkDir === undefined
         ? undefined
-        : preparePackagedScaffold(
+        : await preparePackagedScaffold(
             workspaceRoot,
             packWorkDir,
             parsed.action === "run",

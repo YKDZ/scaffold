@@ -21,7 +21,7 @@
       "dependsOn": ["@ykdz/scaffold#build"],
       "outputs": [],
       "cache": false,
-      "tags": ["quality:heavy"]
+      "tags": ["quality:conditional"]
     },
     "//#check:full": {
       "tags": ["quality:entry"]
