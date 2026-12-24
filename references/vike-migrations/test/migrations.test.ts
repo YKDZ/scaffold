@@ -167,7 +167,7 @@ void describe("vike SQL migrations and database readiness", () => {
       withEnv({ DATABASE_PROFILE: "e2e" }, () => {
         assertReadinessFailure(
           databaseFile,
-          /DATABASE_NOT_READY:.*database:prepare:e2e/,
+          /DATABASE_NOT_READY:.*Apply the accompanying migration artifact/,
         );
       });
       withEnv({ DATABASE_PROFILE: "test" }, () => {

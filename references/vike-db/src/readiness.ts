@@ -22,8 +22,8 @@ export function assertDatabaseReady(db: Database) {
   } catch (cause) {
     const profile = process.env.DATABASE_PROFILE;
     const preparation =
-      profile === "dev" || profile === "e2e"
-        ? `Run \`pnpm --filter @ykdz/reference-vike-deployment run database:prepare:${profile}\``
+      profile === "dev"
+        ? "Run `pnpm --filter @ykdz/reference-vike-deployment run database:prepare:dev`"
         : "Apply the accompanying migration artifact to the deployment database";
     throw new Error(
       `DATABASE_NOT_READY: Database is not ready. ${preparation}, then retry.`,

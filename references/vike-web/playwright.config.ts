@@ -49,6 +49,14 @@ async function awaitExternalService(baseUrl: string): Promise<void> {
 
 const externalServiceUrl = externalBaseUrl();
 const usesExternalService = externalServiceUrl !== undefined;
+const outputDir =
+  process.env.PLAYWRIGHT_OUTPUT_DIR ??
+  (usesExternalService ? "test-results/deployment" : "test-results/e2e");
+const reportDir =
+  process.env.PLAYWRIGHT_REPORT_DIR ??
+  (usesExternalService
+    ? "playwright-report/deployment"
+    : "playwright-report/e2e");
 
 if (externalServiceUrl !== undefined) {
   await awaitExternalService(externalServiceUrl);
@@ -57,9 +65,7 @@ if (externalServiceUrl !== undefined) {
 export default defineConfig({
   testDir: "./test/e2e",
   timeout: 60_000,
-  outputDir: usesExternalService
-    ? "test-results/deployment"
-    : "test-results/e2e",
+  outputDir,
   use: {
     ...(externalServiceUrl === undefined
       ? {}
@@ -71,9 +77,8 @@ export default defineConfig({
     [
       "html",
       {
-        outputFolder: usesExternalService
-          ? "playwright-report/deployment"
-          : "playwright-report/e2e",
+        outputFolder: reportDir,
+        open: "never",
       },
     ],
   ],
@@ -81,8 +86,9 @@ export default defineConfig({
     ? {
         webServer: {
           command: "node dist/server/index.mjs",
-          // Bind port 0 so srvx lets the OS allocate a free port without pre-probing races.
-          env: { PORT: "0" },
+          // Bind port 0 so srvx lets the OS allocate a free port without pre-probing races,
+          // and clear TEST because srvx suppresses "Listening on:" when TEST is truthy.
+          env: { PORT: "0", TEST: "" },
           reuseExistingServer: false,
           timeout: 60_000,
           wait: {
