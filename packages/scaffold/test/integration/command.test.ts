@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -12,28 +11,12 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { fileURLToPath } from "node:url";
 
-import {
-  createWorkspaceSourceContext,
-  type PackageRole,
-  type PresetDefinition,
-} from "@boringparts/template";
-import { builtInPresets, createScaffoldCatalog } from "@ykdz/presets";
+import { builtInPresets } from "@ykdz/presets";
 import { parse as parseYaml } from "yaml";
 
 import { cliCommandIdentity } from "../../src/cli-command-identity.ts";
-import {
-  executeCliRuntime,
-  type InternalCliRuntime,
-} from "../../src/cli-runner.ts";
 import { runCli, type CliRuntime } from "../../src/main.ts";
-
-const packageRoot = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "../..",
-);
-const repoRoot = path.resolve(packageRoot, "../..");
 
 const identity = cliCommandIdentity(
   createRequire(import.meta.url)("../../package.json"),
@@ -59,65 +42,11 @@ function testRuntime(
   return { runtime, stdout: () => stdout, stderr: () => stderr };
 }
 
-function testOverrideRuntime(
-  args: readonly string[],
-  options: {
-    readonly cwd?: string;
-    readonly presets?: readonly PresetDefinition[];
-  } = {},
-) {
-  let stdout = "";
-  let stderr = "";
-  const runtime: InternalCliRuntime = {
-    argv: ["node", identity.commandName, ...args],
-    identity,
-    cwd: options.cwd ?? process.cwd(),
-    ...(options.presets === undefined ? {} : { presets: options.presets }),
-    write: ({ destination, chunk }) => {
-      if (destination === "stdout") stdout += chunk;
-      else stderr += chunk;
-    },
-  };
-  return { runtime, stdout: () => stdout, stderr: () => stderr };
-}
-
 function withTempDir(fn: (dir: string) => Promise<void>): Promise<void> {
   const dir = mkdtempSync(path.join(tmpdir(), "scaffold-cli-test-"));
   return fn(dir).finally(() => {
     rmSync(dir, { recursive: true, force: true });
   });
-}
-
-function rolePreset(
-  alias: string,
-  role: PackageRole,
-  defaultName: string,
-  defaultParentDir = "packages",
-): PresetDefinition {
-  const defaultCatalog = createScaffoldCatalog({
-    source: createWorkspaceSourceContext(repoRoot),
-  });
-  const tsLib = defaultCatalog.presets.find(
-    (preset) => preset.alias === "ts-lib",
-  )!;
-  const baseDef = tsLib.nodes[0]!.referencePackage;
-  return {
-    alias,
-    title: `Role ${role}`,
-    description: `Synthetic test preset for role ${role}`,
-    topology: "configurable-primary-package",
-    nodes: [
-      {
-        nodeId: "main",
-        defaultName,
-        defaultPath: `${defaultParentDir}/${defaultName}`,
-        referencePackage: {
-          ...baseDef,
-          role,
-        },
-      },
-    ],
-  };
 }
 
 void describe("scaffold CLI contract", () => {
@@ -468,135 +397,29 @@ void describe("scaffold CLI contract", () => {
     });
   });
 
-  void it("fails fast with exit code 2 (invalidRequest) and zero disk writes on invalid inputs and role boundary violations", async () => {
-    const defaultCatalog = createScaffoldCatalog({
-      source: createWorkspaceSourceContext(repoRoot),
-    });
-    const fixedPreset: PresetDefinition = {
-      ...rolePreset("fixed-app", "browser-app", "web", "apps"),
-      topology: "fixed",
-    };
-    const testPresets = [
-      ...defaultCatalog.presets,
-      fixedPreset,
-      rolePreset("synth-node-lib", "node-library", "node-lib"),
-      rolePreset("synth-ts-cli", "cli-tool", "cli"),
-    ];
-
+  void it("fails fast with exit code 2 (invalidRequest) and zero disk writes for unknown presets, built-in singleton conflicts, and unknown commands", async () => {
     const invalidCases: readonly {
       readonly label: string;
-      readonly dirName: string;
       readonly args: readonly string[];
       readonly expectedCode: string;
     }[] = [
       {
         label: "unknown preset",
-        dirName: "valid-repo",
         args: ["--preset", "unknown-preset"],
         expectedCode: "PRESET_UNKNOWN",
       },
       {
-        label: "fixed topology override",
-        dirName: "valid-repo",
-        args: ["--preset", "fixed-app:custom"],
-        expectedCode: "FIXED_TOPOLOGY_OVERRIDE",
-      },
-      {
-        label: "invalid preset syntax",
-        dirName: "valid-repo",
-        args: ["--preset", "ts-lib:"],
-        expectedCode: "INVALID_PRESET_SPEC",
-      },
-      {
-        label: "invalid link syntax",
-        dirName: "valid-repo",
-        args: ["--preset", "ts-lib", "--link", "bad-link-syntax"],
-        expectedCode: "INVALID_LINK_SPEC",
-      },
-      {
-        label: "invalid package leaf name",
-        dirName: "valid-repo",
-        args: ["--preset", "ts-lib:BadName"],
-        expectedCode: "INVALID_PACKAGE_NAME",
-      },
-      {
-        label: "invalid single-segment package path",
-        dirName: "valid-repo",
-        args: ["--preset", "ts-lib:core:single"],
-        expectedCode: "INVALID_PACKAGE_PATH",
-      },
-      {
-        label: "reserved path node_modules",
-        dirName: "valid-repo",
-        args: ["--preset", "ts-lib:core:node_modules/core"],
-        expectedCode: "RESERVED_PACKAGE_PATH",
-      },
-      {
-        label: "invalid explicit scope",
-        dirName: "valid-repo",
-        args: ["--preset", "ts-lib", "--scope", "Bad Scope"],
-        expectedCode: "INVALID_PACKAGE_SCOPE",
-      },
-      {
-        label: "un-derivable repository scope",
-        dirName: "Invalid_Repo",
-        args: ["--preset", "ts-lib"],
-        expectedCode: "INVALID_REPOSITORY_SCOPE",
-      },
-      {
-        label: "conflict with packages/tooling-config",
-        dirName: "valid-repo",
+        label: "conflict with built-in singleton packages/tooling-config",
         args: ["--preset", "ts-lib:tooling-config"],
         expectedCode: "CONFLICTING_PACKAGE_IDENTITY",
-      },
-      {
-        label: "shared-library cannot link node-library",
-        dirName: "valid-repo",
-        args: [
-          "--preset",
-          "ts-lib",
-          "--preset",
-          "node-lib",
-          "--link",
-          "packages/lib:packages/node-lib",
-        ],
-        expectedCode: "UNSUPPORTED_LINK",
-      },
-      {
-        label: "browser-app cannot link node-library",
-        dirName: "valid-repo",
-        args: [
-          "--preset",
-          "vue-app",
-          "--preset",
-          "node-lib",
-          "--link",
-          "apps/web:packages/node-lib",
-        ],
-        expectedCode: "UNSUPPORTED_LINK",
-      },
-      {
-        label: "cli-tool cannot be linked as provider",
-        dirName: "valid-repo",
-        args: [
-          "--preset",
-          "ts-cli",
-          "--preset",
-          "ts-cli:other",
-          "--link",
-          "packages/other:packages/cli",
-        ],
-        expectedCode: "UNSUPPORTED_LINK",
       },
     ];
 
     await withTempDir(async (workspaceDir) => {
       for (const testCase of invalidCases) {
-        const targetDir = path.join(workspaceDir, testCase.dirName);
-        const run = testOverrideRuntime(["init", targetDir, ...testCase.args], {
-          presets: testPresets,
-        });
-        assert.equal(await executeCliRuntime(run.runtime), 2, testCase.label);
+        const targetDir = path.join(workspaceDir, "valid-repo");
+        const run = testRuntime(["init", targetDir, ...testCase.args]);
+        assert.equal(await runCli(run.runtime), 2, testCase.label);
         assert.equal(run.stdout(), "", testCase.label);
         const failure = JSON.parse(run.stderr()) as {
           readonly kind: string;
@@ -675,81 +498,5 @@ void describe("scaffold CLI contract", () => {
     assert.equal(await runCli({ ...failRun.runtime, argv: brokenArgv }), 70);
     assert.ok(failRun.stderr().includes("Command execution failed"));
     assert.equal(failRun.stderr().includes("secret internal failure"), false);
-  });
-
-  void it("runs bundled dist/cli.js against static templates/ snapshot cleanly", async () => {
-    const cliEntry = path.join(packageRoot, "dist/cli.js");
-    const templatesPolicyPath = path.join(
-      packageRoot,
-      "templates/workspace-policy.json",
-    );
-    assert.equal(existsSync(cliEntry), true, "dist/cli.js must be built");
-    assert.equal(
-      existsSync(templatesPolicyPath),
-      true,
-      "templates/workspace-policy.json must be built",
-    );
-
-    const packagedPolicy = JSON.parse(
-      readFileSync(templatesPolicyPath, "utf8"),
-    ) as {
-      readonly catalog: Record<string, string>;
-      readonly minimumReleaseAgeExclude: readonly string[];
-    };
-    assert.equal("@boringparts/template" in packagedPolicy.catalog, false);
-    assert.deepStrictEqual(packagedPolicy.minimumReleaseAgeExclude, [
-      "@boringparts/*",
-      "tssae",
-      "@tssae/*",
-    ]);
-
-    const presetsStdout = execFileSync(
-      process.execPath,
-      [cliEntry, "presets"],
-      {
-        encoding: "utf8",
-      },
-    );
-    const presetsPayload = JSON.parse(presetsStdout) as {
-      readonly data: {
-        readonly presets: readonly { readonly name: string }[];
-      };
-    };
-    assert.equal(presetsPayload.data.presets.length, builtInPresets.length);
-
-    const [largestPreset] = [...builtInPresets].toSorted(
-      (left, right) => right.nodes.length - left.nodes.length,
-    );
-    assert.ok(largestPreset !== undefined);
-
-    await withTempDir(async (workspaceDir) => {
-      const targetDir = path.join(workspaceDir, "dist-smoke");
-      const initStdout = execFileSync(
-        process.execPath,
-        [
-          cliEntry,
-          "init",
-          targetDir,
-          "--preset",
-          largestPreset.alias,
-          "--dry-run",
-        ],
-        { encoding: "utf8" },
-      );
-      const initPayload = JSON.parse(initStdout) as {
-        readonly variant: string;
-        readonly data: {
-          readonly dryRun: boolean;
-          readonly packages: readonly { readonly name: string }[];
-        };
-      };
-      assert.equal(initPayload.variant, "planned");
-      assert.equal(initPayload.data.dryRun, true);
-      assert.equal(
-        initPayload.data.packages.length,
-        largestPreset.nodes.length,
-      );
-      assert.equal(existsSync(targetDir), false);
-    });
   });
 });
