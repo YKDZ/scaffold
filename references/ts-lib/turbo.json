@@ -4,9 +4,13 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "inputs": [],
+      "inputs": [
+        "package.json",
+        "src/**",
+        "tsconfig.build.json",
+        "tsconfig.node.json"
+      ],
       "outputs": ["dist/**"],
-      "cache": false,
       "tags": ["work:preparation"]
     },
     "format:check": {
@@ -40,9 +44,10 @@
       "tags": ["quality:light"]
     },
     "test:dist": {
-      "dependsOn": ["build"],
+      "dependsOn": ["^build", "build"],
       "inputs": [],
       "outputs": [],
+      "cache": false,
       "tags": ["quality:heavy"]
     },
     "typecheck": {
