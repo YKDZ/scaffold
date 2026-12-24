@@ -48,6 +48,12 @@
       "outputs": [],
       "tags": ["work:development"]
     },
+    "test": {
+      "cache": true,
+      "dependsOn": ["^build"],
+      "outputs": [],
+      "tags": ["quality:light"]
+    },
     "test:browser": {
       "cache": true,
       "dependsOn": ["^build", "browser:prepare"],
