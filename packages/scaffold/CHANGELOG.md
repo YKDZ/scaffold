@@ -1,5 +1,20 @@
 # 变更记录
 
+## 0.3.0
+
+- **破坏性变更（CLI `--schema` v7）**：`@ykdz/scaffold` 与 `ts-cli` 预设同步升级到 `@boringparts/cli-contract` `0.8.0`，原生 `--schema` 查询切换为 `schemaVersion: "7"`，不再提供 v6 响应格式；命令示例由 `shell` 字符串改为可重放的 `argv` 参数数组与可选 `outputMode`；常规业务结果与用法错误保持 `schemaVersion: "3"`。
+- **破坏性变更（退场 Verule 与框架大版本升级）**：
+  - 生成工作区全面退场 Verule 与 `tssae`，包级边界与单向导入约束由 `turbo boundaries` 与 `oxlint`（`no-restricted-imports`）承担，不再生成 `verule.config.ts` 或旧自定义规则文件。
+  - Vike 预设对齐 `vike ^0.5.1`、`vike-vue ^0.9.18` 与 `@vikejs/hono ^0.4.4`，修复新生成 Vike 项目首次无锁安装构建失败问题。
+  - Web 与后端预设升级至 `hono ^5.0.5`、`@hono/node-server ^2.1.13`、`vite ^8.4.5`、`@vitejs/plugin-vue ^6.1.2`、`vue ^3.5.48`、`pinia ^4.1.1`、`vue-tsc ^3.4.4`、`srvx ^1.0.11` 与 `telefunc ^0.4.2`。
+- **运行时、工具链与上游元框架升级**：
+  - 消费 `@boringparts/template` `^0.6.1`，消除多单例声明顺序差异，前置拦截文件与目录前缀冲突，并在普通写入失败时回滚已创建文件与目录以支持安全原地重试。
+  - 生成工作区升级至 Node.js `26.15.1`（公开库与 CLI 仍按 Node.js `24.0.0` 下界验收）、`pnpm@12.30.1`、`turbo 2.11.17`、`oxlint 1.99.0`、`oxfmt 0.84.0`、`typescript-7 7.1.2`、`tsrs 7.1.0`、`playwright 1.66.1`、`@changesets/cli 3.2.0` 与 `changesets/action@2.2.0`。
+- **门禁与测试隔离加固**：
+  - 必选验证任务（`test`、`test:*`、`lint`、`typecheck`、`format:check`、`boundaries` 与验证类 `check*`）强制归属 `quality:light` 或 `quality:heavy`，不再允许误标或跳过。
+  - `vue-app` 与 `vike-web` 改用服务端分配随机端口（`PORT=0`）；Vike 退场共享 `test` / `e2e` SQLite 数据库文件，每次 `test:e2e` 分配独立 `runId`、临时数据库与报告目录以支持同工作区并发运行，启动时以只读方式校验必需数据列（缺失返回 `DATABASE_NOT_READY`），独立部署检查验证挂载卷跨重启持久化并修复部署包 `typecheck` 与 Dockerfile `pruner` 缓存层顺序。
+  - `ts-lib` 与 `node-lib` 预设新增 Node.js `24.0.0` 打包消费与严格类型检查（`skipLibCheck: false`），并恢复确定性 `build` 缓存；`ts-cli` 命令旅程校验将信号终止、启动失败与超时单独判为失败；`vue-hono-web` 将服务端 API Node 测试纳入轻层门禁。
+
 ## 0.2.3
 
 新生成项目的发布工作流会等待 npm 提供本次发布的精确版本及其 tarball，再创建 GitHub Release。最多等待 20 分钟。

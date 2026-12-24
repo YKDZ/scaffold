@@ -187,8 +187,8 @@ catalogs:
       specifier: 0.8.0
       version: 0.8.0
     '@boringparts/template':
-      specifier: ^0.6.0
-      version: 0.6.0
+      specifier: ^0.6.1
+      version: 0.6.1
     '@changesets/cli':
       specifier: 3.2.0
       version: 3.2.0
@@ -351,7 +351,7 @@ importers:
     dependencies:
       '@boringparts/template':
         specifier: 'catalog:'
-        version: 0.6.0
+        version: 0.6.1
       smol-toml:
         specifier: 'catalog:'
         version: 1.9.1
@@ -392,7 +392,7 @@ importers:
     devDependencies:
       '@boringparts/template':
         specifier: 'catalog:'
-        version: 0.6.0
+        version: 0.6.1
       '@types/node':
         specifier: catalog:node-24
         version: 24.0.15
@@ -1011,8 +1011,8 @@ packages:
     resolution: {integrity: sha512-MQPxVHbrb3vJZwFoyKVpA4TWlwIrEpfFsltTNyi33oO8m6DS1v9kFLDY6BfH9SxN3ORjr2PYXXnbs3NzJftBXA==}
     engines: {node: '>=24.0.0'}
 
-  '@boringparts/template@0.6.0':
-    resolution: {integrity: sha512-Ry/ppnJXEzuk7CEEJ8lWdSN9GUZghreXWknwp0s0Lg+ZrIake8p3Eu/D6qngvZvoHFhxUMX9psmpdlGmU/ygjg==}
+  '@boringparts/template@0.6.1':
+    resolution: {integrity: sha512-DmKifgWjd5l8RIpBcyp0/OboDIuZN5eoQvyL4Y/2B5oLxSG2lJ7vOuQ32WRGMstqS8oPncKUgmTkPvzHbOebIg==}
     engines: {node: '>=24.0.0'}
 
   '@brillout/import@0.2.6':
@@ -3690,7 +3690,7 @@ snapshots:
     dependencies:
       '@standard-schema/spec': 1.1.0
 
-  '@boringparts/template@0.6.0':
+  '@boringparts/template@0.6.1':
     dependencies:
       yaml: 2.9.1
 
