@@ -1,6 +1,16 @@
 import { spawn } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
 const ignoredWorkspaceDirs = new Set([
@@ -70,13 +80,14 @@ const deploymentPackageRelativePath = path
   .join("/");
 const dockerfilePath = `${deploymentPackageRelativePath}/Dockerfile`;
 const applicationPackageName = "@ykdz/reference-vike-web";
+const applicationPackagePath = findWorkspacePackagePath(
+  repositoryRoot,
+  applicationPackageName,
+);
 const entrypointScriptPath = `${deploymentPackageRelativePath}/scripts/container-entrypoint.sh`;
 const buildArguments = Object.entries({
   APPLICATION_PACKAGE_NAME: applicationPackageName,
-  APPLICATION_PACKAGE_PATH: findWorkspacePackagePath(
-    repositoryRoot,
-    applicationPackageName,
-  ),
+  APPLICATION_PACKAGE_PATH: applicationPackagePath,
   DATABASE_PACKAGE_NAME: "@ykdz/reference-vike-db",
   MIGRATION_PACKAGE_NAME: "@ykdz/reference-vike-migrations",
   ENTRYPOINT_SCRIPT_PATH: entrypointScriptPath,
@@ -102,6 +113,16 @@ const abortController = new AbortController();
 const forwardedSignals = ["SIGINT", "SIGTERM"] as const;
 const signalHandlers = new Map<NodeJS.Signals, () => void>();
 const defaultReadinessTimeoutMs = 60_000;
+const resourcePrefix = "vike-deployment-check-";
+const scriptFilePath = path.resolve(
+  import.meta.dirname,
+  "check-standalone-deployment.ts",
+);
+const manifestPath = path.join(
+  tmpdir(),
+  `vike-deployment-manifest-${uniqueId}.json`,
+);
+let currentPhase = "init";
 
 interface CommandResult {
   readonly stderr: string;
@@ -122,11 +143,73 @@ type DeploymentMode =
   | "fresh-runtime"
   | "legacy-runtime";
 
+type ParsedCliArgs =
+  | { readonly action: "cleanup"; readonly manifestPath: string }
+  | {
+      readonly action: "run";
+      readonly diagnosticsDir?: string;
+      readonly keepResources: boolean;
+    };
+
+function parseCliArgs(argv: readonly string[]): ParsedCliArgs {
+  const args = argv[0] === "--" ? argv.slice(1) : argv;
+  let keepResources = process.env.STANDALONE_DEPLOYMENT_KEEP_RESOURCES === "1";
+  let diagnosticsDir = process.env.STANDALONE_DEPLOYMENT_DIAGNOSTICS_DIR;
+  let cleanupManifestPath: string | undefined;
+
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index]!;
+    if (arg === "--keep-resources") {
+      keepResources = true;
+      continue;
+    }
+    if (arg === "--diagnostics-dir" || arg.startsWith("--diagnostics-dir=")) {
+      const value =
+        arg === "--diagnostics-dir"
+          ? args[++index]
+          : arg.slice("--diagnostics-dir=".length);
+      if (value === undefined || value.length === 0) {
+        throw new Error("--diagnostics-dir requires a directory path");
+      }
+      diagnosticsDir = path.resolve(value);
+      continue;
+    }
+    if (arg === "--cleanup-manifest" || arg.startsWith("--cleanup-manifest=")) {
+      const value =
+        arg === "--cleanup-manifest"
+          ? args[++index]
+          : arg.slice("--cleanup-manifest=".length);
+      if (value === undefined || value.length === 0) {
+        throw new Error("--cleanup-manifest requires a manifest file path");
+      }
+      cleanupManifestPath = path.resolve(value);
+      continue;
+    }
+    throw new Error(`Unknown argument: ${arg}`);
+  }
+
+  if (cleanupManifestPath !== undefined) {
+    if (keepResources) {
+      throw new Error(
+        "--cleanup-manifest cannot be combined with --keep-resources",
+      );
+    }
+    return { action: "cleanup", manifestPath: cleanupManifestPath };
+  }
+
+  return {
+    action: "run",
+    keepResources,
+    ...(diagnosticsDir === undefined ? {} : { diagnosticsDir }),
+  };
+}
+
 async function deploymentPhase<T>(
   mode: DeploymentMode,
   phase: string,
   operation: () => Promise<T>,
 ): Promise<T> {
+  currentPhase = `${mode}:${phase}`;
   try {
     return await operation();
   } catch (error: unknown) {
@@ -231,25 +314,201 @@ async function docker(...args: string[]): Promise<string> {
   return dockerWithTimeout(1_200_000, ...args);
 }
 
-async function cleanup(): Promise<void> {
-  const cleanupCommands = [
-    ...Object.values(containers).map((name) => ["rm", "--force", name]),
-    ...Object.values(volumes).map((name) => ["volume", "rm", "--force", name]),
-    ["network", "rm", network],
-    ["image", "rm", "--force", runtimeImage],
-    ["image", "rm", "--force", standaloneImage],
-  ];
+type ResourceKind = "container" | "volume" | "network" | "image";
 
-  for (const args of cleanupCommands) {
-    try {
-      await runCommand("docker", args, {
-        cwd: repositoryRoot,
-        timeout: 30_000,
-      });
-    } catch {
-      // A resource may not have been created yet.
+interface OwnedResource {
+  readonly kind: ResourceKind;
+  readonly id: string;
+}
+
+interface CleanupFailure {
+  readonly kind: ResourceKind | "path";
+  readonly id: string;
+  readonly message: string;
+}
+
+interface CleanupManifest {
+  readonly version: 1;
+  readonly uniqueId: string;
+  readonly ownedResources: readonly OwnedResource[];
+}
+
+const ownedResources: OwnedResource[] = [];
+
+function isResourceKind(value: unknown): value is ResourceKind {
+  return (
+    value === "container" ||
+    value === "volume" ||
+    value === "network" ||
+    value === "image"
+  );
+}
+
+function writeCleanupManifest(
+  targetPath: string,
+  manifest: CleanupManifest,
+): void {
+  mkdirSync(path.dirname(targetPath), { recursive: true });
+  writeFileSync(targetPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+}
+
+function readCleanupManifest(targetPath: string): CleanupManifest {
+  const parsed: unknown = JSON.parse(readFileSync(targetPath, "utf8"));
+  if (
+    typeof parsed !== "object" ||
+    parsed === null ||
+    !("version" in parsed) ||
+    parsed.version !== 1 ||
+    !("uniqueId" in parsed) ||
+    typeof parsed.uniqueId !== "string" ||
+    parsed.uniqueId.length === 0 ||
+    !("ownedResources" in parsed) ||
+    !Array.isArray(parsed.ownedResources)
+  ) {
+    throw new Error(`Invalid cleanup manifest format: ${targetPath}`);
+  }
+  const resources: OwnedResource[] = [];
+  for (const item of parsed.ownedResources) {
+    if (
+      typeof item !== "object" ||
+      item === null ||
+      !("kind" in item) ||
+      !isResourceKind(item.kind) ||
+      !("id" in item) ||
+      typeof item.id !== "string" ||
+      !item.id.startsWith(resourcePrefix)
+    ) {
+      throw new Error(`Invalid cleanup manifest resource entry: ${targetPath}`);
+    }
+    resources.push({ kind: item.kind, id: item.id });
+  }
+  return {
+    version: 1,
+    uniqueId: parsed.uniqueId,
+    ownedResources: resources,
+  };
+}
+
+function cleanupRetryCommand(targetPath: string): string {
+  return `node --conditions=source ${scriptFilePath} --cleanup-manifest ${targetPath}`;
+}
+
+function trackOwnedResource(kind: ResourceKind, id: string): void {
+  if (!ownedResources.some((entry) => entry.kind === kind && entry.id === id)) {
+    ownedResources.push({ kind, id });
+    writeCleanupManifest(manifestPath, {
+      version: 1,
+      uniqueId,
+      ownedResources,
+    });
+  }
+}
+
+function formatErrorMessage(error: unknown): string {
+  if (error instanceof Error) {
+    const parts = [error.message];
+    let current: unknown = error.cause;
+    let depth = 0;
+    while (current !== undefined && depth < 5) {
+      if (current instanceof Error) {
+        parts.push(`caused by: ${current.message}`);
+        current = current.cause;
+      } else if (typeof current === "string") {
+        parts.push(`caused by: ${current}`);
+        current = undefined;
+      } else {
+        parts.push(`caused by: ${JSON.stringify(current) ?? typeof current}`);
+        current = undefined;
+      }
+      depth += 1;
+    }
+    return parts.join(" | ");
+  }
+  if (typeof error === "string") {
+    return error;
+  }
+  return JSON.stringify(error) ?? typeof error;
+}
+
+function isMissingResourceError(kind: ResourceKind, error: unknown): boolean {
+  if (typeof error !== "object" || error === null) {
+    return false;
+  }
+  const code = "code" in error ? error.code : undefined;
+  if (code === 0 || code === null || code === undefined) {
+    return false;
+  }
+  const stderr =
+    "stderr" in error && typeof error.stderr === "string" ? error.stderr : "";
+  const stdout =
+    "stdout" in error && typeof error.stdout === "string" ? error.stdout : "";
+  const combined = `${stderr}\n${stdout}`;
+  if (kind === "container") {
+    return /\bno such container\b/iu.test(combined);
+  }
+  if (kind === "volume") {
+    return (
+      /\bno such volume\b/iu.test(combined) ||
+      /\bvolume\b.*\bnot found\b/iu.test(combined)
+    );
+  }
+  if (kind === "network") {
+    return (
+      /\bnetwork\b.*\bnot found\b/iu.test(combined) ||
+      /\bno such network\b/iu.test(combined)
+    );
+  }
+  return /\bno such image\b/iu.test(combined);
+}
+
+function cleanupArgsFor(resource: OwnedResource): string[] {
+  if (resource.kind === "container") {
+    return ["rm", "--force", resource.id];
+  }
+  if (resource.kind === "volume") {
+    return ["volume", "rm", "--force", resource.id];
+  }
+  if (resource.kind === "network") {
+    return ["network", "rm", resource.id];
+  }
+  return ["image", "rm", "--force", resource.id];
+}
+
+const cleanupOrder: readonly ResourceKind[] = [
+  "container",
+  "volume",
+  "network",
+  "image",
+];
+
+async function cleanup(
+  resources: readonly OwnedResource[],
+): Promise<readonly CleanupFailure[]> {
+  const failures: CleanupFailure[] = [];
+
+  for (const kind of cleanupOrder) {
+    for (const resource of resources) {
+      if (resource.kind !== kind) {
+        continue;
+      }
+      try {
+        await runCommand("docker", cleanupArgsFor(resource), {
+          cwd: repositoryRoot,
+          timeout: 30_000,
+        });
+      } catch (error) {
+        if (!isMissingResourceError(resource.kind, error)) {
+          failures.push({
+            kind: resource.kind,
+            id: resource.id,
+            message: formatErrorMessage(error),
+          });
+        }
+      }
     }
   }
+
+  return failures;
 }
 
 async function containerLogs(container: string): Promise<string> {
@@ -265,14 +524,140 @@ async function containerLogs(container: string): Promise<string> {
   }
 }
 
-async function deploymentLogs(): Promise<string> {
-  const logs = await Promise.all(
-    Object.entries(containers).map(
-      async ([phase, container]) =>
-        `${phase} container logs:\n${await containerLogs(container)}`,
-    ),
-  );
-  return logs.join("\n");
+async function collectDeploymentDiagnostics(options: {
+  readonly diagnosticsRootDir: string | undefined;
+  readonly phase: string;
+  readonly error: unknown;
+  readonly resources: readonly OwnedResource[];
+}): Promise<{
+  readonly targetDir: string | undefined;
+  readonly errors: readonly string[];
+  readonly logsText: string;
+}> {
+  const errors: string[] = [];
+  const logSections: string[] = [];
+  let targetDir: string | undefined;
+
+  try {
+    targetDir =
+      options.diagnosticsRootDir ??
+      mkdtempSync(
+        path.join(tmpdir(), `vike-deployment-diagnostics-${uniqueId}-`),
+      );
+    mkdirSync(targetDir, { recursive: true });
+  } catch (error) {
+    errors.push(
+      `Failed to prepare diagnostics directory: ${formatErrorMessage(error)}`,
+    );
+    targetDir = undefined;
+  }
+
+  const ownedContainers = options.resources
+    .filter((resource) => resource.kind === "container")
+    .map((resource) => resource.id);
+
+  for (const container of ownedContainers) {
+    try {
+      const { stderr, stdout } = await runCommand(
+        "docker",
+        ["logs", container],
+        {
+          cwd: repositoryRoot,
+          signal: AbortSignal.timeout(10_000),
+          timeout: 10_000,
+        },
+      );
+      const combined = [stdout.trim(), stderr.trim()]
+        .filter(Boolean)
+        .join("\n");
+      logSections.push(`${container} container logs:\n${combined}`);
+      if (targetDir !== undefined) {
+        const containerDir = path.join(targetDir, "containers");
+        mkdirSync(containerDir, { recursive: true });
+        writeFileSync(
+          path.join(containerDir, `${container}.log`),
+          `${combined}\n`,
+          "utf8",
+        );
+      }
+    } catch (error) {
+      const msg = `Container logs unavailable for ${container}: ${formatErrorMessage(error)}`;
+      errors.push(msg);
+      logSections.push(`${container} container logs:\n${msg}`);
+    }
+
+    if (targetDir !== undefined) {
+      try {
+        const { stdout } = await runCommand(
+          "docker",
+          ["inspect", "--format={{json .State}}", container],
+          {
+            cwd: repositoryRoot,
+            signal: AbortSignal.timeout(10_000),
+            timeout: 10_000,
+          },
+        );
+        const containerDir = path.join(targetDir, "containers");
+        mkdirSync(containerDir, { recursive: true });
+        writeFileSync(
+          path.join(containerDir, `${container}.inspect.json`),
+          `${stdout.trim()}\n`,
+          "utf8",
+        );
+      } catch (error) {
+        errors.push(
+          `Container inspect unavailable for ${container}: ${formatErrorMessage(error)}`,
+        );
+      }
+    }
+  }
+
+  if (targetDir !== undefined) {
+    const appDir = path.join(repositoryRoot, applicationPackagePath);
+    for (const artifact of ["test-results", "playwright-report"] as const) {
+      const sourcePath = path.join(appDir, artifact);
+      if (!existsSync(sourcePath)) {
+        continue;
+      }
+      try {
+        cpSync(sourcePath, path.join(targetDir, artifact), {
+          recursive: true,
+          force: true,
+        });
+      } catch (error) {
+        errors.push(
+          `Failed to copy Playwright artifact "${artifact}": ${formatErrorMessage(error)}`,
+        );
+      }
+    }
+
+    try {
+      writeFileSync(
+        path.join(targetDir, "failure.json"),
+        `${JSON.stringify(
+          {
+            uniqueId,
+            phase: options.phase,
+            error: formatErrorMessage(options.error),
+            timestamp: new Date().toISOString(),
+            ownedResources: options.resources,
+            diagnosticsErrors: errors,
+          },
+          null,
+          2,
+        )}\n`,
+        "utf8",
+      );
+    } catch (error) {
+      errors.push(`Failed to write failure.json: ${formatErrorMessage(error)}`);
+    }
+  }
+
+  return {
+    targetDir,
+    errors,
+    logsText: logSections.join("\n"),
+  };
 }
 
 async function dockerHostGatewayAddress(): Promise<string | undefined> {
@@ -507,8 +892,9 @@ async function runStartedDeployment(
   volume: string,
   image: string,
 ): Promise<void> {
-  await deploymentPhase(mode, "start", async () =>
-    docker(
+  await deploymentPhase(mode, "start", async () => {
+    trackOwnedResource("container", container);
+    return docker(
       "run",
       "--detach",
       "--name",
@@ -520,8 +906,8 @@ async function runStartedDeployment(
       "--volume",
       `${volume}:/data`,
       image,
-    ),
-  );
+    );
+  });
   const baseUrls = await deploymentPhase(mode, "start", async () =>
     publishedBaseUrls(container),
   );
@@ -565,6 +951,7 @@ async function assertRuntimeRejected(
   volume: string,
   expectedDiagnostics: readonly RegExp[],
 ): Promise<void> {
+  trackOwnedResource("container", container);
   await dockerWithTimeout(
     30_000,
     "run",
@@ -649,130 +1036,247 @@ async function assertRuntimeRejected(
   throw new Error(`${label} runtime did not exit within 30000ms`);
 }
 
-for (const signal of forwardedSignals) {
-  const handler = (): void => {
-    abortController.abort(new Error(`Received ${signal}`));
-  };
-  signalHandlers.set(signal, handler);
-  process.once(signal, handler);
+async function main(): Promise<void> {
+  let parsed: ParsedCliArgs;
+  try {
+    parsed = parseCliArgs(process.argv.slice(2));
+  } catch (error) {
+    console.error(formatErrorMessage(error));
+    console.error(
+      "Usage: check-standalone-deployment.ts [--diagnostics-dir <dir>] [--keep-resources] [--cleanup-manifest <path>]",
+    );
+    process.exitCode = 2;
+    return;
+  }
+
+  if (parsed.action === "cleanup") {
+    const manifest = readCleanupManifest(parsed.manifestPath);
+    const failures = await cleanup(manifest.ownedResources);
+    if (failures.length > 0) {
+      const leftoverSummary = failures
+        .map(
+          (failure) => `  - ${failure.kind} ${failure.id}: ${failure.message}`,
+        )
+        .join("\n");
+      console.error(
+        `Standalone deployment resource cleanup failed. Leftover resources:\n${leftoverSummary}\nRetry cleanup with:\n  ${cleanupRetryCommand(parsed.manifestPath)}`,
+      );
+      process.exitCode = 1;
+      return;
+    }
+    rmSync(parsed.manifestPath, { force: true });
+    console.log(
+      `Standalone deployment cleanup complete for manifest ${parsed.manifestPath}`,
+    );
+    return;
+  }
+
+  for (const signal of forwardedSignals) {
+    const handler = (): void => {
+      abortController.abort(new Error(`Received ${signal}`));
+    };
+    signalHandlers.set(signal, handler);
+    process.once(signal, handler);
+  }
+
+  let hasPrimaryError = false;
+  let cleanupFailures: readonly CleanupFailure[] = [];
+  let savedDiagnosticsDir: string | undefined;
+  let diagnosticsErrors: readonly string[] = [];
+
+  try {
+    await deploymentPhase("standalone", "build", async () => {
+      trackOwnedResource("image", standaloneImage);
+      return docker(
+        "buildx",
+        "build",
+        "--load",
+        "--file",
+        dockerfilePath,
+        "--target",
+        "standalone",
+        "--build-arg",
+        `DEPLOYMENT_BUILD_ID=${uniqueId}`,
+        ...buildArguments,
+        "--tag",
+        standaloneImage,
+        ".",
+      );
+    });
+    await deploymentPhase("runtime", "build", async () => {
+      trackOwnedResource("image", runtimeImage);
+      return docker(
+        "buildx",
+        "build",
+        "--load",
+        "--file",
+        dockerfilePath,
+        "--target",
+        "runtime",
+        "--build-arg",
+        `DEPLOYMENT_BUILD_ID=${uniqueId}`,
+        ...buildArguments,
+        "--tag",
+        runtimeImage,
+        ".",
+      );
+    });
+    await deploymentPhase("runtime", "slim-check", async () =>
+      assertSlimRuntimeImageExcludesMigration(),
+    );
+    currentPhase = "volume:create";
+    for (const volume of Object.values(volumes)) {
+      trackOwnedResource("volume", volume);
+      await docker("volume", "create", volume);
+    }
+    currentPhase = "network:create";
+    trackOwnedResource("network", network);
+    await docker("network", "create", network);
+
+    await runStartedDeployment(
+      "standalone",
+      "Standalone",
+      containers.standalone,
+      volumes.standalone,
+      standaloneImage,
+    );
+
+    await deploymentPhase("external-preparation", "prepare", async () => {
+      trackOwnedResource("container", containers.preparation);
+      return docker(
+        "run",
+        "--name",
+        containers.preparation,
+        "--network",
+        network,
+        "--volume",
+        `${volumes.prepared}:/data`,
+        standaloneImage,
+        "prepare-only",
+      );
+    });
+    await deploymentPhase("external-preparation", "exit", async () => {
+      const state = await dockerWithTimeout(
+        10_000,
+        "inspect",
+        "--format={{.State.Status}}:{{.State.ExitCode}}",
+        containers.preparation,
+      );
+      if (state !== "exited:0") {
+        throw new Error(
+          `Preparation-only container must exit successfully, received ${state}.\n${await containerLogs(containers.preparation)}`,
+        );
+      }
+    });
+    await runStartedDeployment(
+      "runtime",
+      "Runtime",
+      containers.runtime,
+      volumes.prepared,
+      runtimeImage,
+    );
+
+    await deploymentPhase("fresh-runtime", "rejection", async () =>
+      assertRuntimeRejected(
+        "Unprepared",
+        containers.unprepared,
+        volumes.unprepared,
+        [/DATABASE_NOT_READY/],
+      ),
+    );
+
+    await deploymentPhase("legacy-runtime", "seed", async () =>
+      seedLegacyDatabaseVolume(volumes.legacy),
+    );
+    await deploymentPhase("legacy-runtime", "rejection", async () =>
+      assertRuntimeRejected("Legacy", containers.legacy, volumes.legacy, [
+        /DATABASE_NOT_READY/,
+        /no such column:.*completed/,
+      ]),
+    );
+    await deploymentPhase("legacy-runtime", "read-only-check", async () =>
+      assertLegacyDatabaseUnchanged(volumes.legacy),
+    );
+  } catch (error) {
+    hasPrimaryError = true;
+    const collected = await collectDeploymentDiagnostics({
+      diagnosticsRootDir: parsed.diagnosticsDir,
+      phase: currentPhase,
+      error,
+      resources: ownedResources,
+    });
+    savedDiagnosticsDir = collected.targetDir;
+    diagnosticsErrors = collected.errors;
+    console.error(
+      `Standalone deployment failed during phase "${currentPhase}": ${formatErrorMessage(error)}`,
+    );
+    if (savedDiagnosticsDir !== undefined) {
+      console.error(`Diagnostics saved to: ${savedDiagnosticsDir}`);
+    }
+    if (diagnosticsErrors.length > 0) {
+      console.error(
+        `Diagnostics collection errors:\n${diagnosticsErrors.map((entry) => `  - ${entry}`).join("\n")}`,
+      );
+    }
+    if (collected.logsText.length > 0) {
+      console.error(collected.logsText);
+    }
+  } finally {
+    for (const signal of forwardedSignals) {
+      const handler = signalHandlers.get(signal);
+      if (handler) {
+        process.removeListener(signal, handler);
+      }
+    }
+    if (parsed.keepResources) {
+      const retainedSummary = [
+        "Standalone deployment resources retained for debugging:",
+        ...ownedResources.map(
+          (resource) => `  - ${resource.kind}: ${resource.id}`,
+        ),
+        `Clean up later with:\n  ${cleanupRetryCommand(manifestPath)}`,
+      ].join("\n");
+      console.log(retainedSummary);
+    } else {
+      cleanupFailures = await cleanup(ownedResources);
+      if (cleanupFailures.length === 0 && existsSync(manifestPath)) {
+        try {
+          rmSync(manifestPath, { force: true });
+        } catch (error) {
+          cleanupFailures = [
+            {
+              kind: "path",
+              id: manifestPath,
+              message: `Failed to remove cleanup manifest: ${formatErrorMessage(error)}`,
+            },
+          ];
+        }
+      }
+    }
+  }
+
+  if (cleanupFailures.length > 0) {
+    const leftoverSummary = cleanupFailures
+      .map((failure) => `  - ${failure.kind} ${failure.id}: ${failure.message}`)
+      .join("\n");
+    console.error(
+      `Standalone deployment resource cleanup failed. Leftover resources:\n${leftoverSummary}\nRetry cleanup with:\n  ${cleanupRetryCommand(manifestPath)}`,
+    );
+    process.exitCode = 1;
+  } else if (hasPrimaryError) {
+    process.exitCode = 1;
+  } else if (parsed.keepResources) {
+    console.log(
+      "Standalone deployment verification PASSED (resources retained for debugging).",
+    );
+  } else {
+    console.log("Standalone deployment verification PASSED.");
+  }
 }
 
 try {
-  await deploymentPhase("standalone", "build", async () =>
-    docker(
-      "buildx",
-      "build",
-      "--load",
-      "--file",
-      dockerfilePath,
-      "--target",
-      "standalone",
-      "--build-arg",
-      `DEPLOYMENT_BUILD_ID=${uniqueId}`,
-      ...buildArguments,
-      "--tag",
-      standaloneImage,
-      ".",
-    ),
-  );
-  await deploymentPhase("runtime", "build", async () =>
-    docker(
-      "buildx",
-      "build",
-      "--load",
-      "--file",
-      dockerfilePath,
-      "--target",
-      "runtime",
-      "--build-arg",
-      `DEPLOYMENT_BUILD_ID=${uniqueId}`,
-      ...buildArguments,
-      "--tag",
-      runtimeImage,
-      ".",
-    ),
-  );
-  await deploymentPhase("runtime", "slim-check", async () =>
-    assertSlimRuntimeImageExcludesMigration(),
-  );
-  for (const volume of Object.values(volumes)) {
-    await docker("volume", "create", volume);
-  }
-  await docker("network", "create", network);
-
-  await runStartedDeployment(
-    "standalone",
-    "Standalone",
-    containers.standalone,
-    volumes.standalone,
-    standaloneImage,
-  );
-
-  await deploymentPhase("external-preparation", "prepare", async () =>
-    docker(
-      "run",
-      "--name",
-      containers.preparation,
-      "--network",
-      network,
-      "--volume",
-      `${volumes.prepared}:/data`,
-      standaloneImage,
-      "prepare-only",
-    ),
-  );
-  await deploymentPhase("external-preparation", "exit", async () => {
-    const state = await dockerWithTimeout(
-      10_000,
-      "inspect",
-      "--format={{.State.Status}}:{{.State.ExitCode}}",
-      containers.preparation,
-    );
-    if (state !== "exited:0") {
-      throw new Error(
-        `Preparation-only container must exit successfully, received ${state}.\n${await containerLogs(containers.preparation)}`,
-      );
-    }
-  });
-  await runStartedDeployment(
-    "runtime",
-    "Runtime",
-    containers.runtime,
-    volumes.prepared,
-    runtimeImage,
-  );
-
-  await deploymentPhase("fresh-runtime", "rejection", async () =>
-    assertRuntimeRejected(
-      "Unprepared",
-      containers.unprepared,
-      volumes.unprepared,
-      [/DATABASE_NOT_READY/],
-    ),
-  );
-
-  await deploymentPhase("legacy-runtime", "seed", async () =>
-    seedLegacyDatabaseVolume(volumes.legacy),
-  );
-  await deploymentPhase("legacy-runtime", "rejection", async () =>
-    assertRuntimeRejected("Legacy", containers.legacy, volumes.legacy, [
-      /DATABASE_NOT_READY/,
-      /no such column:.*completed/,
-    ]),
-  );
-  await deploymentPhase("legacy-runtime", "read-only-check", async () =>
-    assertLegacyDatabaseUnchanged(volumes.legacy),
-  );
+  await main();
 } catch (error) {
-  console.error(error);
-  console.error(await deploymentLogs());
+  console.error(formatErrorMessage(error));
   process.exitCode = 1;
-} finally {
-  for (const signal of forwardedSignals) {
-    const handler = signalHandlers.get(signal);
-    if (handler) {
-      process.removeListener(signal, handler);
-    }
-  }
-  await cleanup();
 }
