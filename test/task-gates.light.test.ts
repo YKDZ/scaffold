@@ -13,8 +13,6 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { inspectTaskGate } from "@ykdz/tooling-config/task-gates";
-
 const taskGatesPath = fileURLToPath(
   import.meta.resolve("@ykdz/tooling-config/task-gates"),
 );
@@ -127,10 +125,12 @@ async function createWorkspace(
   options: {
     readonly failRootLight?: boolean;
     readonly failRootHeavy?: boolean;
+    readonly failRootRepair?: boolean;
     readonly readStdinInLight?: boolean;
     readonly readStdinInRepair?: boolean;
     readonly assertTurboStdinEof?: boolean;
-    readonly withConditionalHeavyTask?: boolean;
+    readonly withStandaloneConditionalTask?: boolean;
+    readonly conditionalHeavyDependency?: boolean;
   } = {},
 ): Promise<string> {
   const root = await mkdtemp(path.join(os.tmpdir(), "template-task-gates-"));
@@ -184,7 +184,11 @@ async function createWorkspace(
           "format:write":
             options.readStdinInRepair === true
               ? "node read-stdin.cjs root-repair-stdin"
-              : taskScript("root-repair"),
+              : taskScript(
+                  options.failRootRepair === true
+                    ? "root-repair-failure"
+                    : "root-repair",
+                ),
           typecheck: taskScript("root-typecheck"),
           build: taskScript("root-build"),
           test: taskScript(
@@ -229,6 +233,9 @@ async function createWorkspace(
       2,
     ),
   );
+  const includeConditionalTask =
+    options.withStandaloneConditionalTask === true ||
+    options.conditionalHeavyDependency === true;
   await writeFile(
     path.join(root, "packages", "app", "package.json"),
     JSON.stringify(
@@ -240,7 +247,7 @@ async function createWorkspace(
           "format:check": "node ../../record.cjs package-light",
           "format:write": "node ../../record.cjs package-repair",
           test: "node ../../record.cjs package-heavy",
-          ...(options.withConditionalHeavyTask === true
+          ...(includeConditionalTask
             ? {
                 "verify:conditional":
                   "node ../../record.cjs package-conditional",
@@ -263,13 +270,13 @@ async function createWorkspace(
           "format:check": { dependsOn: ["build"], tags: ["quality:light"] },
           "format:write": { dependsOn: [], tags: ["work:repair"] },
           test: {
-            dependsOn: [],
+            dependsOn:
+              options.conditionalHeavyDependency === true
+                ? ["verify:conditional"]
+                : [],
             tags: ["quality:heavy"],
-            ...(options.withConditionalHeavyTask === true
-              ? { with: ["verify:conditional"] }
-              : {}),
           },
-          ...(options.withConditionalHeavyTask === true
+          ...(includeConditionalTask
             ? {
                 "verify:conditional": {
                   dependsOn: [],
@@ -323,47 +330,53 @@ async function createWorkspace(
   return root;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+async function readJsonObject(
+  filePath: string,
+): Promise<Record<string, unknown>> {
+  const parsed: unknown = JSON.parse(await readFile(filePath, "utf8"));
+  assert.ok(isRecord(parsed));
+  return parsed;
+}
+
 async function addRootTask(
   root: string,
   name: string,
   tags?: readonly string[],
   dependsOn?: readonly string[],
+  options: { readonly executable?: boolean } = {},
 ): Promise<void> {
-  const packagePath = path.join(root, "package.json");
-  const parsedManifest: unknown = JSON.parse(
-    await readFile(packagePath, "utf8"),
-  );
-  assert.ok(
-    typeof parsedManifest === "object" &&
-      parsedManifest !== null &&
-      "scripts" in parsedManifest &&
-      typeof parsedManifest.scripts === "object" &&
-      parsedManifest.scripts !== null,
-  );
-  await writeFile(
-    packagePath,
-    JSON.stringify(
-      {
-        ...parsedManifest,
-        scripts: {
-          ...parsedManifest.scripts,
-          [name]: taskScript(name),
-        },
-      },
-      null,
-      2,
-    ),
-  );
-
-  if (tags !== undefined) {
-    const turboPath = path.join(root, "turbo.json");
-    const parsedTurbo: unknown = JSON.parse(await readFile(turboPath, "utf8"));
+  if (options.executable !== false) {
+    const packagePath = path.join(root, "package.json");
+    const parsedManifest = await readJsonObject(packagePath);
     assert.ok(
-      typeof parsedTurbo === "object" &&
-        parsedTurbo !== null &&
-        "tasks" in parsedTurbo &&
-        typeof parsedTurbo.tasks === "object" &&
-        parsedTurbo.tasks !== null,
+      typeof parsedManifest.scripts === "object" &&
+        parsedManifest.scripts !== null,
+    );
+    await writeFile(
+      packagePath,
+      JSON.stringify(
+        {
+          ...parsedManifest,
+          scripts: {
+            ...parsedManifest.scripts,
+            [name]: taskScript(name),
+          },
+        },
+        null,
+        2,
+      ),
+    );
+  }
+
+  if (tags !== undefined || dependsOn !== undefined) {
+    const turboPath = path.join(root, "turbo.json");
+    const parsedTurbo = await readJsonObject(turboPath);
+    assert.ok(
+      typeof parsedTurbo.tasks === "object" && parsedTurbo.tasks !== null,
     );
     await writeFile(
       turboPath,
@@ -373,7 +386,7 @@ async function addRootTask(
           tasks: {
             ...parsedTurbo.tasks,
             [`//#${name}`]: {
-              tags,
+              ...(tags === undefined ? {} : { tags }),
               ...(dependsOn === undefined ? {} : { dependsOn }),
             },
           },
@@ -386,63 +399,418 @@ async function addRootTask(
 }
 
 void describe("task-gates public gate entry", () => {
-  void it("runs valid light, heavy, full, and fix scopes and rejects invalid CLI args", async () => {
-    const root = await createWorkspace();
-    try {
-      for (const args of [[], ["unknown"], ["check", "extra"]]) {
-        const usage = await runCommand(
-          "node",
-          ["--conditions=source", rootTaskGatesEntryPath, ...args],
-          { cwd: path.dirname(path.dirname(rootTaskGatesEntryPath)) },
-        );
-        assert.equal(usage.exitCode, 2, usage.stderr);
-        assert.equal(
-          usage.stderr.trim(),
-          `Usage: ${defaultEntryCommand} <check|check:heavy|check:full|fix>`,
-        );
-      }
-
-      const check = await runCommand("pnpm", ["run", "check"], { cwd: root });
-      assert.equal(check.exitCode, 0, check.stderr);
-      const checkRuns = await readRuns(root);
-      assert.deepStrictEqual(
-        new Set(checkRuns),
-        new Set([
-          "package-build",
-          "root-light",
-          "root-typecheck",
-          "package-light",
-        ]),
+  void it("rejects invalid CLI arguments with exit code 2", async () => {
+    for (const args of [[], ["unknown"], ["check", "extra"]]) {
+      const usage = await runCommand(
+        "node",
+        ["--conditions=source", rootTaskGatesEntryPath, ...args],
+        { cwd: path.dirname(path.dirname(rootTaskGatesEntryPath)) },
       );
-      assert.ok(
-        checkRuns.indexOf("package-build") < checkRuns.indexOf("package-light"),
+      assert.equal(usage.exitCode, 2, usage.stderr);
+      assert.equal(
+        usage.stderr.trim(),
+        `Usage: ${defaultEntryCommand} <check|check:heavy|check:full|fix>`,
       );
-
-      await writeFile(path.join(root, "runs.log"), "");
-      const full = await runCommand("pnpm", ["run", "check:full"], {
-        cwd: root,
-      });
-      assert.equal(full.exitCode, 0, full.stderr);
-      const fullRuns = await readRuns(root);
-      assert.ok(fullRuns.includes("root-heavy"));
-      assert.ok(fullRuns.includes("package-heavy"));
-      assert.ok(
-        fullRuns.indexOf("root-light") < fullRuns.indexOf("root-heavy"),
-      );
-
-      await writeFile(path.join(root, "runs.log"), "");
-      const fix = await runCommand("pnpm", ["run", "fix"], { cwd: root });
-      assert.equal(fix.exitCode, 0, fix.stderr);
-      assert.deepStrictEqual(
-        new Set(await readRuns(root)),
-        new Set(["root-repair", "package-repair"]),
-      );
-    } finally {
-      await rm(root, { recursive: true, force: true });
     }
   });
 
-  void it("rejects missing, unknown, conflicting, reserved, or miswired scriptRole configurations", async () => {
+  void it("runs check, check:heavy, check:full, and fix in cold workspaces with exact members, counts, and order", async () => {
+    const lightTasks = [
+      "package-build",
+      "package-light",
+      "root-light",
+      "root-typecheck",
+    ];
+    const heavyTasks = ["package-heavy", "root-heavy"];
+    const cases: readonly {
+      readonly gate: "check" | "check:heavy" | "check:full" | "fix";
+      readonly expectedRuns: readonly string[];
+      readonly expectConditionalNotice: boolean;
+    }[] = [
+      {
+        gate: "check",
+        expectedRuns: lightTasks,
+        expectConditionalNotice: true,
+      },
+      {
+        gate: "check:heavy",
+        expectedRuns: heavyTasks,
+        expectConditionalNotice: true,
+      },
+      {
+        gate: "check:full",
+        expectedRuns: [...lightTasks, ...heavyTasks],
+        expectConditionalNotice: true,
+      },
+      {
+        gate: "fix",
+        expectedRuns: ["package-repair", "root-repair"],
+        expectConditionalNotice: false,
+      },
+    ];
+
+    for (const testCase of cases) {
+      const root = await createWorkspace({
+        withStandaloneConditionalTask: true,
+      });
+      try {
+        const result = await runCommand("pnpm", ["run", testCase.gate], {
+          cwd: root,
+        });
+        assert.equal(result.exitCode, 0, `${testCase.gate}:\n${result.stderr}`);
+        const runs = await readRuns(root);
+        assert.deepStrictEqual(
+          runs.toSorted(),
+          testCase.expectedRuns.toSorted(),
+          `${testCase.gate} executed unexpected tasks: ${runs.join(", ")}`,
+        );
+
+        if (testCase.gate === "check" || testCase.gate === "check:full") {
+          const buildIndex = runs.indexOf("package-build");
+          const packageLightIndex = runs.indexOf("package-light");
+          assert.ok(buildIndex >= 0 && packageLightIndex >= 0);
+          assert.ok(buildIndex < packageLightIndex, runs.join(", "));
+        }
+
+        if (testCase.gate === "check:full") {
+          const maxLightIndex = Math.max(
+            ...lightTasks.map((task) => runs.indexOf(task)),
+          );
+          const minHeavyIndex = Math.min(
+            ...heavyTasks.map((task) => runs.indexOf(task)),
+          );
+          assert.ok(
+            maxLightIndex >= 0 &&
+              minHeavyIndex >= 0 &&
+              maxLightIndex < minHeavyIndex,
+            `Expected all light tasks before heavy tasks: ${runs.join(", ")}`,
+          );
+        }
+
+        if (testCase.expectConditionalNotice) {
+          assert.match(
+            result.stderr,
+            /Conditional verification tasks not run: @task-gates\/app#verify:conditional/u,
+          );
+        }
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    }
+  });
+
+  void it("propagates non-zero exit codes for failing light, heavy, and repair tasks and short-circuits check:full", async () => {
+    const lightTasks = [
+      "package-build",
+      "package-light",
+      "root-light",
+      "root-typecheck",
+    ];
+    const forbiddenNonHeavy = new Set([
+      ...lightTasks,
+      "root-light-failure",
+      "root-repair",
+      "root-repair-failure",
+      "package-repair",
+      "root-build",
+      "root-dev",
+      "root-on-demand",
+      "package-conditional",
+    ]);
+    const forbiddenNonLight = new Set([
+      "root-heavy",
+      "root-heavy-failure",
+      "package-heavy",
+      "root-repair",
+      "root-repair-failure",
+      "package-repair",
+      "root-build",
+      "root-dev",
+      "root-on-demand",
+      "package-conditional",
+    ]);
+    const forbiddenNonRepair = new Set([
+      ...lightTasks,
+      "root-light-failure",
+      "root-heavy",
+      "root-heavy-failure",
+      "package-heavy",
+      "root-build",
+      "root-dev",
+      "root-on-demand",
+      "package-conditional",
+    ]);
+
+    const checkFailRoot = await createWorkspace({
+      failRootLight: true,
+      withStandaloneConditionalTask: true,
+    });
+    try {
+      const result = await runCommand("pnpm", ["run", "check"], {
+        cwd: checkFailRoot,
+      });
+      assert.ok(
+        result.exitCode !== null && result.exitCode !== 0,
+        "check must fail when light fails",
+      );
+      const runs = await readRuns(checkFailRoot);
+      assert.ok(runs.includes("root-light-failure"), runs.join(", "));
+      assert.deepStrictEqual(
+        runs.filter((task) => forbiddenNonLight.has(task)),
+        [],
+      );
+    } finally {
+      await rm(checkFailRoot, { recursive: true, force: true });
+    }
+
+    const heavyFailRoot = await createWorkspace({
+      failRootHeavy: true,
+      withStandaloneConditionalTask: true,
+    });
+    try {
+      const result = await runCommand("pnpm", ["run", "check:heavy"], {
+        cwd: heavyFailRoot,
+      });
+      assert.ok(
+        result.exitCode !== null && result.exitCode !== 0,
+        "check:heavy must fail when heavy fails",
+      );
+      const runs = await readRuns(heavyFailRoot);
+      assert.ok(runs.includes("root-heavy-failure"), runs.join(", "));
+      assert.deepStrictEqual(
+        runs.filter((task) => forbiddenNonHeavy.has(task)),
+        [],
+      );
+    } finally {
+      await rm(heavyFailRoot, { recursive: true, force: true });
+    }
+
+    const fullLightFailRoot = await createWorkspace({
+      failRootLight: true,
+      withStandaloneConditionalTask: true,
+    });
+    try {
+      const result = await runCommand("pnpm", ["run", "check:full"], {
+        cwd: fullLightFailRoot,
+      });
+      assert.ok(
+        result.exitCode !== null && result.exitCode !== 0,
+        "check:full must fail when light fails",
+      );
+      const runs = await readRuns(fullLightFailRoot);
+      assert.ok(runs.includes("root-light-failure"), runs.join(", "));
+      assert.deepStrictEqual(
+        runs.filter((task) => forbiddenNonLight.has(task)),
+        [],
+        `check:full must not start heavy or unrelated tasks after light failure: ${runs.join(", ")}`,
+      );
+    } finally {
+      await rm(fullLightFailRoot, { recursive: true, force: true });
+    }
+
+    const fullHeavyFailRoot = await createWorkspace({
+      failRootHeavy: true,
+      withStandaloneConditionalTask: true,
+    });
+    try {
+      const result = await runCommand("pnpm", ["run", "check:full"], {
+        cwd: fullHeavyFailRoot,
+      });
+      assert.ok(
+        result.exitCode !== null && result.exitCode !== 0,
+        "check:full must fail when heavy fails",
+      );
+      const runs = await readRuns(fullHeavyFailRoot);
+      assert.ok(runs.includes("root-heavy-failure"), runs.join(", "));
+      const executedLight = runs.filter((task) => lightTasks.includes(task));
+      assert.deepStrictEqual(executedLight.toSorted(), lightTasks.toSorted());
+      const maxLightIndex = Math.max(
+        ...lightTasks.map((task) => runs.indexOf(task)),
+      );
+      const failingHeavyIndex = runs.indexOf("root-heavy-failure");
+      assert.ok(maxLightIndex < failingHeavyIndex, runs.join(", "));
+      assert.deepStrictEqual(
+        runs.filter(
+          (task) =>
+            task === "root-repair" ||
+            task === "root-repair-failure" ||
+            task === "package-repair" ||
+            task === "root-build" ||
+            task === "root-dev" ||
+            task === "root-on-demand" ||
+            task === "package-conditional",
+        ),
+        [],
+      );
+    } finally {
+      await rm(fullHeavyFailRoot, { recursive: true, force: true });
+    }
+
+    const fixFailRoot = await createWorkspace({
+      failRootRepair: true,
+      withStandaloneConditionalTask: true,
+    });
+    try {
+      const result = await runCommand("pnpm", ["run", "fix"], {
+        cwd: fixFailRoot,
+      });
+      assert.ok(
+        result.exitCode !== null && result.exitCode !== 0,
+        "fix must fail when repair fails",
+      );
+      const runs = await readRuns(fixFailRoot);
+      assert.ok(runs.includes("root-repair-failure"), runs.join(", "));
+      assert.deepStrictEqual(
+        runs.filter((task) => forbiddenNonRepair.has(task)),
+        [],
+      );
+    } finally {
+      await rm(fixFailRoot, { recursive: true, force: true });
+    }
+  });
+
+  void it("rejects miswired or missing root gate entries and invalid quality:entry roles before execution", async () => {
+    const miswiredScriptRoot = await createWorkspace();
+    try {
+      const packagePath = path.join(miswiredScriptRoot, "package.json");
+      const manifest = await readJsonObject(packagePath);
+      assert.ok(isRecord(manifest.scripts));
+      await writeFile(
+        packagePath,
+        JSON.stringify(
+          {
+            ...manifest,
+            scripts: {
+              ...manifest.scripts,
+              check: taskScript("miswired-check"),
+            },
+          },
+          null,
+          2,
+        ),
+      );
+      const result = await runCommand("pnpm", ["run", "check:heavy"], {
+        cwd: miswiredScriptRoot,
+      });
+      assert.notEqual(result.exitCode, 0);
+      assert.match(result.stderr, /\/\/#check public gate entry is miswired/u);
+      assert.deepStrictEqual(await readRuns(miswiredScriptRoot), []);
+    } finally {
+      await rm(miswiredScriptRoot, { recursive: true, force: true });
+    }
+
+    const overriddenCommandRoot = await createWorkspace();
+    try {
+      const turboPath = path.join(overriddenCommandRoot, "turbo.json");
+      const turbo = await readJsonObject(turboPath);
+      assert.ok(isRecord(turbo.tasks));
+      const checkHeavyTask = turbo.tasks["//#check:heavy"];
+      assert.ok(isRecord(checkHeavyTask));
+      await writeFile(
+        turboPath,
+        JSON.stringify(
+          {
+            ...turbo,
+            tasks: {
+              ...turbo.tasks,
+              "//#check:heavy": {
+                ...checkHeavyTask,
+                command: ["node", "record.cjs", "overridden-heavy"],
+              },
+            },
+          },
+          null,
+          2,
+        ),
+      );
+      const result = await runCommand("pnpm", ["run", "check"], {
+        cwd: overriddenCommandRoot,
+      });
+      assert.notEqual(result.exitCode, 0);
+      assert.match(
+        result.stderr,
+        /\/\/#check:heavy public gate entry is miswired/u,
+      );
+      assert.deepStrictEqual(await readRuns(overriddenCommandRoot), []);
+    } finally {
+      await rm(overriddenCommandRoot, { recursive: true, force: true });
+    }
+
+    const missingGateRoot = await createWorkspace();
+    try {
+      const packagePath = path.join(missingGateRoot, "package.json");
+      const manifest = await readJsonObject(packagePath);
+      assert.ok(isRecord(manifest.scripts));
+      delete manifest.scripts["check:heavy"];
+      await writeFile(packagePath, JSON.stringify(manifest, null, 2));
+      const turboPath = path.join(missingGateRoot, "turbo.json");
+      const turbo = await readJsonObject(turboPath);
+      assert.ok(isRecord(turbo.tasks));
+      delete turbo.tasks["//#check:heavy"];
+      await writeFile(turboPath, JSON.stringify(turbo, null, 2));
+      const result = await runCommand("pnpm", ["run", "check"], {
+        cwd: missingGateRoot,
+      });
+      assert.notEqual(result.exitCode, 0);
+      assert.match(
+        result.stderr,
+        /Missing root public gate entry check:heavy/u,
+      );
+      assert.deepStrictEqual(await readRuns(missingGateRoot), []);
+    } finally {
+      await rm(missingGateRoot, { recursive: true, force: true });
+    }
+
+    const wrongGateRoleRoot = await createWorkspace();
+    try {
+      const turboPath = path.join(wrongGateRoleRoot, "turbo.json");
+      const turbo = await readJsonObject(turboPath);
+      assert.ok(isRecord(turbo.tasks));
+      await writeFile(
+        turboPath,
+        JSON.stringify(
+          {
+            ...turbo,
+            tasks: {
+              ...turbo.tasks,
+              "//#check": { tags: ["quality:light"] },
+            },
+          },
+          null,
+          2,
+        ),
+      );
+      const result = await runCommand("pnpm", ["run", "check"], {
+        cwd: wrongGateRoleRoot,
+      });
+      assert.notEqual(result.exitCode, 0);
+      assert.match(
+        result.stderr,
+        /\/\/#check is a public gate entry and must declare role quality:entry, got quality:light/u,
+      );
+      assert.deepStrictEqual(await readRuns(wrongGateRoleRoot), []);
+    } finally {
+      await rm(wrongGateRoleRoot, { recursive: true, force: true });
+    }
+
+    const nonPublicEntryRoot = await createWorkspace();
+    try {
+      await addRootTask(nonPublicEntryRoot, "verify:entry", ["quality:entry"]);
+      const result = await runCommand("pnpm", ["run", "check"], {
+        cwd: nonPublicEntryRoot,
+      });
+      assert.notEqual(result.exitCode, 0);
+      assert.match(
+        result.stderr,
+        /\/\/#verify:entry cannot use quality:entry/u,
+      );
+      assert.deepStrictEqual(await readRuns(nonPublicEntryRoot), []);
+    } finally {
+      await rm(nonPublicEntryRoot, { recursive: true, force: true });
+    }
+  });
+
+  void it("rejects missing, unknown, conflicting, reserved, and dangling scriptRole configurations before execution", async () => {
     const missingRoot = await createWorkspace();
     try {
       await addRootTask(missingRoot, "verify:unclassified");
@@ -510,40 +878,127 @@ void describe("task-gates public gate entry", () => {
       await rm(reservedRoot, { recursive: true, force: true });
     }
 
-    const transitiveRoot = await createWorkspace();
+    const veruleRoot = await createWorkspace();
+    try {
+      await addRootTask(veruleRoot, "verule", ["work:on-demand"]);
+      const result = await runCommand("pnpm", ["run", "check"], {
+        cwd: veruleRoot,
+      });
+      assert.notEqual(result.exitCode, 0);
+      assert.match(
+        result.stderr,
+        /\/\/#verule is a reserved verification task.*work:on-demand/u,
+      );
+      assert.deepStrictEqual(await readRuns(veruleRoot), []);
+    } finally {
+      await rm(veruleRoot, { recursive: true, force: true });
+    }
+
+    const danglingRoot = await createWorkspace();
+    try {
+      await addRootTask(danglingRoot, "verify:bridge", undefined, [], {
+        executable: false,
+      });
+      await addRootTask(
+        danglingRoot,
+        "verify:dangling",
+        ["quality:light"],
+        ["//#verify:bridge"],
+        { executable: false },
+      );
+      const result = await runCommand("pnpm", ["run", "check"], {
+        cwd: danglingRoot,
+      });
+      assert.notEqual(result.exitCode, 0);
+      assert.match(
+        result.stderr,
+        /\/\/#verify:dangling declares dangling role tag quality:light/u,
+      );
+      assert.deepStrictEqual(await readRuns(danglingRoot), []);
+    } finally {
+      await rm(danglingRoot, { recursive: true, force: true });
+    }
+  });
+
+  void it("rejects illegal transitive dependencies before execution", async () => {
+    const onDemandRoot = await createWorkspace();
     try {
       await addRootTask(
-        transitiveRoot,
+        onDemandRoot,
         "verify:illegal",
         ["quality:light"],
         ["inspect:cache"],
       );
       const result = await runCommand("pnpm", ["run", "check"], {
-        cwd: transitiveRoot,
+        cwd: onDemandRoot,
       });
       assert.notEqual(result.exitCode, 0);
       assert.match(
         result.stderr,
         /inspect:cache.*transitively triggering role work:on-demand is not allowed/u,
       );
-      assert.deepStrictEqual(await readRuns(transitiveRoot), []);
+      assert.deepStrictEqual(await readRuns(onDemandRoot), []);
     } finally {
-      await rm(transitiveRoot, { recursive: true, force: true });
+      await rm(onDemandRoot, { recursive: true, force: true });
     }
-  });
 
-  void it("rejects assigning Verule an on-demand role", async () => {
-    const root = await createWorkspace();
+    const lightToHeavyRoot = await createWorkspace();
     try {
-      await addRootTask(root, "verule", ["work:on-demand"]);
-      const { diagnostics } = inspectTaskGate("check", root);
-      assert.match(
-        diagnostics.join("\n"),
-        /\/\/#verule is a reserved verification task.*work:on-demand/u,
+      await addRootTask(
+        lightToHeavyRoot,
+        "verify:light-to-heavy",
+        ["quality:light"],
+        ["test"],
       );
-      assert.deepStrictEqual(await readRuns(root), []);
+      const result = await runCommand("pnpm", ["run", "check"], {
+        cwd: lightToHeavyRoot,
+      });
+      assert.notEqual(result.exitCode, 0);
+      assert.match(
+        result.stderr,
+        /light check cannot transitively trigger heavy verification/u,
+      );
+      assert.deepStrictEqual(await readRuns(lightToHeavyRoot), []);
     } finally {
-      await rm(root, { recursive: true, force: true });
+      await rm(lightToHeavyRoot, { recursive: true, force: true });
+    }
+
+    const conditionalDepRoot = await createWorkspace({
+      conditionalHeavyDependency: true,
+    });
+    try {
+      const result = await runCommand("pnpm", ["run", "check:heavy"], {
+        cwd: conditionalDepRoot,
+      });
+      assert.notEqual(result.exitCode, 0);
+      assert.match(
+        result.stderr,
+        /standard verification cannot transitively trigger conditional verification/u,
+      );
+      assert.deepStrictEqual(await readRuns(conditionalDepRoot), []);
+    } finally {
+      await rm(conditionalDepRoot, { recursive: true, force: true });
+    }
+
+    const leafToGateRoot = await createWorkspace();
+    try {
+      await addRootTask(
+        leafToGateRoot,
+        "verify:to-gate",
+        ["quality:light"],
+        ["//#check:heavy"],
+      );
+      const result = await runCommand("pnpm", ["run", "check"], {
+        cwd: leafToGateRoot,
+      });
+      assert.notEqual(result.exitCode, 0);
+      assert.match(
+        result.stderr,
+        /leaf tasks cannot depend on public aggregate gate entries/u,
+      );
+      assert.deepStrictEqual(await readRuns(leafToGateRoot), []);
+    } finally {
+      await rm(leafToGateRoot, { recursive: true, force: true });
     }
   });
 
