@@ -13,9 +13,33 @@ import type {
 
 const e2eRoot = path.dirname(fileURLToPath(import.meta.url));
 const packageRoot = path.resolve(e2eRoot, "..", "..");
+const defaultCommandTimeoutMs = 30_000;
+const forcedKillGraceMs = 500;
 
 function assertNever(value: never): never {
   throw new Error(`Unsupported journey mode: ${String(value)}`);
+}
+
+function formatCommandLine(executable: string, args: readonly string[]): string {
+  return [executable, ...args].map((part) => JSON.stringify(part)).join(" ");
+}
+
+function formatCommandFailure(
+  headline: string,
+  details: {
+    readonly commandLine: string;
+    readonly cwd: string;
+    readonly stdout: string;
+    readonly stderr: string;
+  },
+): string {
+  return [
+    headline,
+    `Command: ${details.commandLine}`,
+    `Cwd: ${details.cwd}`,
+    `stdout:\n${details.stdout}`,
+    `stderr:\n${details.stderr}`,
+  ].join("\n");
 }
 
 async function discoverJourneys(): Promise<readonly CliJourney[]> {
@@ -66,25 +90,78 @@ function invocation(
   }
 }
 
-async function runCommand(options: {
+/**
+ * Executes one CLI journey command and rejects spawn failures, timeouts, signal terminations,
+ * and missing exit codes with full command and stream diagnostics.
+ */
+export async function runJourneyCommand(options: {
   readonly mode: CliJourneyMode;
   readonly packedBin: string | undefined;
   readonly command: CliJourneyCommand;
   readonly cwd: string;
+  readonly timeoutMs?: number;
 }): Promise<CliJourneyResult> {
   const target = invocation(options.mode, options.packedBin);
+  const args = [...target.prefix, ...options.command.args];
+  const commandLine = formatCommandLine(target.executable, args);
+  const timeoutMs = options.timeoutMs ?? defaultCommandTimeoutMs;
+
   return await new Promise((resolve, reject) => {
-    const child = spawn(
-      target.executable,
-      [...target.prefix, ...options.command.args],
-      {
-        cwd: options.cwd,
-        env: { ...process.env, ...options.command.env },
-        stdio: ["ignore", "pipe", "pipe"],
-      },
-    );
+    const child = spawn(target.executable, args, {
+      cwd: options.cwd,
+      env: { ...process.env, ...options.command.env },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
     let stdout = "";
     let stderr = "";
+    let settled = false;
+    let timedOut = false;
+    let killTimer: NodeJS.Timeout | undefined;
+
+    const clearTimers = () => {
+      clearTimeout(timeoutTimer);
+      if (killTimer !== undefined) {
+        clearTimeout(killTimer);
+        killTimer = undefined;
+      }
+    };
+
+    const finish = (callback: () => void) => {
+      if (settled) return;
+      settled = true;
+      clearTimers();
+      callback();
+    };
+
+    const timeoutTimer = setTimeout(() => {
+      timedOut = true;
+      try {
+        child.kill("SIGTERM");
+      } catch {
+        // Process may have exited right as the timeout fired.
+      }
+      killTimer = setTimeout(() => {
+        try {
+          child.kill("SIGKILL");
+        } catch {
+          // Process may already have exited.
+        }
+        child.stdout.destroy();
+        child.stderr.destroy();
+        finish(() => {
+          reject(
+            new Error(
+              formatCommandFailure(
+                `CLI journey command "${options.command.name}" timed out after ${timeoutMs}ms (forced termination)`,
+                { commandLine, cwd: options.cwd, stdout, stderr },
+              ),
+            ),
+          );
+        });
+      }, forcedKillGraceMs);
+      killTimer.unref();
+    }, timeoutMs);
+
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
     child.stdout.on("data", (chunk: string) => {
@@ -93,13 +170,64 @@ async function runCommand(options: {
     child.stderr.on("data", (chunk: string) => {
       stderr += chunk;
     });
-    child.once("error", reject);
-    child.once("close", (exitCode) => {
-      resolve({
-        commandName: options.command.name,
-        exitCode: exitCode ?? 1,
-        stdout,
-        stderr,
+    child.once("error", (error) => {
+      finish(() => {
+        reject(
+          new Error(
+            formatCommandFailure(
+              `CLI journey command "${options.command.name}" failed to start: ${error.message}`,
+              { commandLine, cwd: options.cwd, stdout, stderr },
+            ),
+            { cause: error },
+          ),
+        );
+      });
+    });
+    child.once("close", (exitCode, signal) => {
+      finish(() => {
+        if (timedOut) {
+          const termination =
+            signal !== null
+              ? `signal ${signal}`
+              : `exit code ${String(exitCode)}`;
+          reject(
+            new Error(
+              formatCommandFailure(
+                `CLI journey command "${options.command.name}" timed out after ${timeoutMs}ms (${termination})`,
+                { commandLine, cwd: options.cwd, stdout, stderr },
+              ),
+            ),
+          );
+          return;
+        }
+        if (signal !== null) {
+          reject(
+            new Error(
+              formatCommandFailure(
+                `CLI journey command "${options.command.name}" terminated by signal ${signal}`,
+                { commandLine, cwd: options.cwd, stdout, stderr },
+              ),
+            ),
+          );
+          return;
+        }
+        if (exitCode === null) {
+          reject(
+            new Error(
+              formatCommandFailure(
+                `CLI journey command "${options.command.name}" exited without exit code or signal`,
+                { commandLine, cwd: options.cwd, stdout, stderr },
+              ),
+            ),
+          );
+          return;
+        }
+        resolve({
+          commandName: options.command.name,
+          exitCode,
+          stdout,
+          stderr,
+        });
       });
     });
   });
@@ -109,6 +237,7 @@ async function runCommand(options: {
 export async function runJourneys(options: {
   readonly mode: CliJourneyMode;
   readonly packedBin?: string;
+  readonly timeoutMs?: number;
 }): Promise<readonly string[]> {
   const passed: string[] = [];
   for (const journey of await discoverJourneys()) {
@@ -122,11 +251,14 @@ export async function runJourneys(options: {
       const results: CliJourneyResult[] = [];
       for (const command of journey.commands(context)) {
         results.push(
-          await runCommand({
+          await runJourneyCommand({
             mode: options.mode,
             packedBin: options.packedBin,
             command,
             cwd: workDir,
+            ...(options.timeoutMs === undefined
+              ? {}
+              : { timeoutMs: options.timeoutMs }),
           }),
         );
       }
