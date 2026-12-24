@@ -34,8 +34,8 @@ packages:
 catalog:
   "@boringparts/cli-contract": 0.7.0
   "@boringparts/template": ^0.6.0
-  "@changesets/cli": 3.1.0
-  "@devcontainers/cli": 0.91.0
+  "@changesets/cli": 3.2.0
+  "@devcontainers/cli": 0.93.0
   "@hono/node-server": ^2.1.11
   "@playwright/test": 1.65.1
   "@tailwindcss/vite": ^4.3.5
@@ -59,7 +59,7 @@ catalog:
   tailwindcss: ^4.3.5
   telefunc: ^0.4.1
   tsrs: 7.1.0
-  turbo: 2.11.13
+  turbo: 2.11.17
   typescript: npm:@typescript/typescript6@^6.0.2
   typescript-7: npm:typescript@^7.1.2
   vike: ^0.5.1
