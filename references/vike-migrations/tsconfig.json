@@ -11,5 +11,5 @@
     "types": ["node"],
     "resolveJsonModule": true
   },
-  "include": ["drizzle.config.ts", "scripts/**/*.ts"]
+  "include": ["drizzle.config.ts", "scripts/**/*.ts", "test/**/*.ts"]
 }

@@ -90,11 +90,13 @@ const containers = {
   preparation: `vike-deployment-check-preparation-${uniqueId}`,
   runtime: `vike-deployment-check-runtime-${uniqueId}`,
   unprepared: `vike-deployment-check-unprepared-${uniqueId}`,
+  legacy: `vike-deployment-check-legacy-${uniqueId}`,
 } as const;
 const volumes = {
   standalone: `vike-deployment-check-standalone-${uniqueId}`,
   prepared: `vike-deployment-check-prepared-${uniqueId}`,
   unprepared: `vike-deployment-check-unprepared-${uniqueId}`,
+  legacy: `vike-deployment-check-legacy-${uniqueId}`,
 } as const;
 const abortController = new AbortController();
 const forwardedSignals = ["SIGINT", "SIGTERM"] as const;
@@ -117,7 +119,8 @@ type DeploymentMode =
   | "standalone"
   | "external-preparation"
   | "runtime"
-  | "fresh-runtime";
+  | "fresh-runtime"
+  | "legacy-runtime";
 
 async function deploymentPhase<T>(
   mode: DeploymentMode,
@@ -412,6 +415,91 @@ async function runPlaywright(baseUrl: string): Promise<void> {
   );
 }
 
+async function assertPersistedTodoInVolume(
+  label: "Standalone" | "Runtime",
+  container: string,
+  volume: string,
+): Promise<void> {
+  await dockerWithTimeout(30_000, "stop", "--time", "5", container);
+  const persistedRow = await dockerWithTimeout(
+    30_000,
+    "run",
+    "--rm",
+    "--volume",
+    `${volume}:/data`,
+    runtimeImage,
+    "node",
+    "--input-type=module",
+    "--eval",
+    `import { DatabaseSync } from "node:sqlite";
+const db = new DatabaseSync(process.env.DATABASE_FILE, { readOnly: true });
+const rows = db.prepare("select id, title, completed, created_at from todos order by id asc").all();
+if (rows.length !== 1) {
+  throw new Error(\`Expected exactly 1 persisted TODO in mounted volume, received \${rows.length}\`);
+}
+const row = rows[0];
+if (typeof row.title !== "string" || !row.title.startsWith("Write generated project E2E test ")) {
+  throw new Error(\`Unexpected persisted TODO title: \${JSON.stringify(row)}\`);
+}
+if (row.completed !== 0 || typeof row.created_at !== "string" || row.created_at.length === 0) {
+  throw new Error(\`Unexpected persisted TODO row: \${JSON.stringify(row)}\`);
+}
+console.log(JSON.stringify(row));`,
+  );
+  console.log(
+    `${label} volume persistence verified (${volume}): ${persistedRow}`,
+  );
+}
+
+async function seedLegacyDatabaseVolume(volume: string): Promise<void> {
+  await dockerWithTimeout(
+    30_000,
+    "run",
+    "--rm",
+    "--volume",
+    `${volume}:/data`,
+    runtimeImage,
+    "node",
+    "--input-type=module",
+    "--eval",
+    `import { DatabaseSync } from "node:sqlite";
+const db = new DatabaseSync(process.env.DATABASE_FILE);
+db.exec(\`
+  CREATE TABLE todos (
+    id integer PRIMARY KEY AUTOINCREMENT,
+    title text NOT NULL UNIQUE,
+    created_at text DEFAULT (CURRENT_TIMESTAMP) NOT NULL
+  );
+  INSERT INTO todos (title) VALUES ('Legacy persisted row');
+\`);`,
+  );
+}
+
+async function assertLegacyDatabaseUnchanged(volume: string): Promise<void> {
+  await dockerWithTimeout(
+    30_000,
+    "run",
+    "--rm",
+    "--volume",
+    `${volume}:/data`,
+    runtimeImage,
+    "node",
+    "--input-type=module",
+    "--eval",
+    `import { DatabaseSync } from "node:sqlite";
+const db = new DatabaseSync(process.env.DATABASE_FILE, { readOnly: true });
+const columns = db.prepare("PRAGMA table_info(todos)").all().map((row) => row.name);
+const expectedColumns = ["id", "title", "created_at"];
+if (JSON.stringify(columns) !== JSON.stringify(expectedColumns)) {
+  throw new Error(\`Legacy schema was altered: \${JSON.stringify(columns)}\`);
+}
+const titles = db.prepare("select title from todos order by id asc").all().map((row) => row.title);
+if (JSON.stringify(titles) !== JSON.stringify(["Legacy persisted row"])) {
+  throw new Error(\`Legacy rows were altered: \${JSON.stringify(titles)}\`);
+}`,
+  );
+}
+
 async function runStartedDeployment(
   mode: "standalone" | "runtime",
   readinessLabel: "Standalone" | "Runtime",
@@ -447,6 +535,9 @@ async function runStartedDeployment(
     assertEmptyDatabase(container),
   );
   await deploymentPhase(mode, "e2e", async () => runPlaywright(baseUrl));
+  await deploymentPhase(mode, "persistence", async () =>
+    assertPersistedTodoInVolume(readinessLabel, container, volume),
+  );
 }
 
 async function assertSlimRuntimeImageExcludesMigration(): Promise<void> {
@@ -468,22 +559,27 @@ if (existsSync("/usr/local/bin/container-entrypoint")) {
   );
 }
 
-async function assertUnpreparedRuntimeFails(): Promise<void> {
+async function assertRuntimeRejected(
+  label: string,
+  container: string,
+  volume: string,
+  expectedDiagnostics: readonly RegExp[],
+): Promise<void> {
   await dockerWithTimeout(
     30_000,
     "run",
     "--detach",
     "--name",
-    containers.unprepared,
+    container,
     "--network",
     network,
     "--publish",
     "0.0.0.0::3000",
     "--volume",
-    `${volumes.unprepared}:/data`,
+    `${volume}:/data`,
     runtimeImage,
   );
-  const baseUrls = await publishedBaseUrls(containers.unprepared);
+  const baseUrls = await publishedBaseUrls(container);
   const deadline = Date.now() + 30_000;
 
   while (Date.now() < deadline) {
@@ -491,7 +587,7 @@ async function assertUnpreparedRuntimeFails(): Promise<void> {
       5_000,
       "inspect",
       "--format={{.State.Status}}:{{.State.ExitCode}}",
-      containers.unprepared,
+      container,
     ).then(
       (state) => ({ state }),
       (error: unknown) => ({ error }),
@@ -510,7 +606,7 @@ async function assertUnpreparedRuntimeFails(): Promise<void> {
     const servedProbe = probes.find((probe) => probe.response !== undefined);
     if (servedProbe?.response !== undefined) {
       throw new Error(
-        `Unprepared runtime served HTTP ${servedProbe.response.status} at ${servedProbe.baseUrl} before exiting.`,
+        `${label} runtime served HTTP ${servedProbe.response.status} at ${servedProbe.baseUrl} before exiting.`,
       );
     }
 
@@ -524,28 +620,33 @@ async function assertUnpreparedRuntimeFails(): Promise<void> {
       );
     if (match?.[1] === "exited") {
       const exitCode = Number(match[2]);
-      const logs = await containerLogs(containers.unprepared);
+      const logs = await containerLogs(container);
       if (exitCode === 0) {
         throw new Error(
-          `Unprepared runtime exited successfully instead of rejecting startup.\n${logs}`,
+          `${label} runtime exited successfully instead of rejecting startup.\n${logs}`,
         );
       }
-      if (!logs.includes("DATABASE_NOT_READY")) {
-        throw new Error(
-          `Unprepared runtime did not report database readiness failure.\n${logs}`,
-        );
+      for (const pattern of expectedDiagnostics) {
+        if (!pattern.test(logs)) {
+          throw new Error(
+            `${label} runtime did not report expected diagnostic ${String(pattern)}.\n${logs}`,
+          );
+        }
       }
+      console.log(
+        `${label} runtime rejected startup (exit ${exitCode}). Raw startup diagnostic:\n${logs}`,
+      );
       return;
     }
     if (match === null || match[1] === "dead") {
       throw new Error(
-        `Unprepared runtime entered unexpected state ${stateResult.state}.`,
+        `${label} runtime entered unexpected state ${stateResult.state}.`,
       );
     }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
 
-  throw new Error("Unprepared runtime did not exit within 30000ms");
+  throw new Error(`${label} runtime did not exit within 30000ms`);
 }
 
 for (const signal of forwardedSignals) {
@@ -642,7 +743,25 @@ try {
   );
 
   await deploymentPhase("fresh-runtime", "rejection", async () =>
-    assertUnpreparedRuntimeFails(),
+    assertRuntimeRejected(
+      "Unprepared",
+      containers.unprepared,
+      volumes.unprepared,
+      [/DATABASE_NOT_READY/],
+    ),
+  );
+
+  await deploymentPhase("legacy-runtime", "seed", async () =>
+    seedLegacyDatabaseVolume(volumes.legacy),
+  );
+  await deploymentPhase("legacy-runtime", "rejection", async () =>
+    assertRuntimeRejected("Legacy", containers.legacy, volumes.legacy, [
+      /DATABASE_NOT_READY/,
+      /no such column:.*completed/,
+    ]),
+  );
+  await deploymentPhase("legacy-runtime", "read-only-check", async () =>
+    assertLegacyDatabaseUnchanged(volumes.legacy),
   );
 } catch (error) {
   console.error(error);
