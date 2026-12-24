@@ -20,7 +20,10 @@ function assertNever(value: never): never {
   throw new Error(`Unsupported journey mode: ${String(value)}`);
 }
 
-function formatCommandLine(executable: string, args: readonly string[]): string {
+function formatCommandLine(
+  executable: string,
+  args: readonly string[],
+): string {
   return [executable, ...args].map((part) => JSON.stringify(part)).join(" ");
 }
 
@@ -245,7 +248,14 @@ export async function runJourneys(options: {
     const workDir = await mkdtemp(
       path.join(tmpdir(), `cli-${journey.name}-${options.mode}-`),
     );
-    const context = { mode: options.mode, packageRoot, workDir };
+    const context = {
+      mode: options.mode,
+      ...(options.packedBin === undefined
+        ? {}
+        : { packedBin: options.packedBin }),
+      packageRoot,
+      workDir,
+    };
     try {
       await journey.setup(context);
       const results: CliJourneyResult[] = [];

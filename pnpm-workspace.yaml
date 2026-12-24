@@ -32,7 +32,7 @@ packages:
   - references/*
 
 catalog:
-  "@boringparts/cli-contract": 0.7.0
+  "@boringparts/cli-contract": 0.8.0
   "@boringparts/template": ^0.6.0
   "@changesets/cli": 3.2.0
   "@devcontainers/cli": 0.93.0
