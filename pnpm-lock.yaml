@@ -322,6 +322,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
+      '@ykdz/reference-tooling-config':
+        specifier: workspace:./references/tooling-config
+        version: link:references/tooling-config
       '@ykdz/tooling-config':
         specifier: workspace:./packages/tooling-config
         version: link:packages/tooling-config
