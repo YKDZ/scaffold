@@ -54,11 +54,14 @@ test("renders the Vike home page and serves health status", async ({
   // Vike can retain background browser requests after its interactive page is
   // ready; the visible UI assertions below are the actual readiness contract.
   await page.goto("/", { waitUntil: "domcontentloaded" });
-  await expect(
-    page.getByRole("heading", { name: "全栈 Vike 应用" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "待办清单" })).toBeVisible();
 
-  await page.getByPlaceholder("添加一条数据库待办").fill(todoTitle);
-  await page.getByRole("button", { name: "添加" }).click();
+  await expect(page.getByText("暂无待办")).toBeVisible();
+  const input = page.getByRole("textbox", { name: "待办内容" });
+  await page.getByText("待办内容", { exact: true }).click();
+  await expect(input).toBeFocused();
+  await input.fill(todoTitle);
+  await input.press("Enter");
   await expect(page.getByText(todoTitle)).toBeVisible();
+  await expect(input).toHaveValue("");
 });

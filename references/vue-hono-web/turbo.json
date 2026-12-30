@@ -62,7 +62,7 @@
     },
     "typecheck": {
       "cache": true,
-      "dependsOn": ["@ykdz/reference-hono-api#build", "^typecheck"],
+      "dependsOn": ["^build", "^typecheck"],
       "outputs": [],
       "tags": ["quality:light"]
     }

@@ -30,6 +30,7 @@
   },
   "dependencies": {
     "@ykdz/reference-hono-api": "workspace:*",
+    "reka-ui": "catalog:",
     "vue": "catalog:"
   },
   "devDependencies": {
@@ -43,6 +44,7 @@
     "oxfmt": "catalog:",
     "oxlint": "catalog:",
     "playwright": "catalog:",
+    "tailwindcss": "catalog:",
     "tsrs": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",

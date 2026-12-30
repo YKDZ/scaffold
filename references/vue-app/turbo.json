@@ -61,7 +61,7 @@
     },
     "typecheck": {
       "cache": true,
-      "dependsOn": ["^typecheck"],
+      "dependsOn": ["^build", "^typecheck"],
       "outputs": [],
       "tags": ["quality:light"]
     },

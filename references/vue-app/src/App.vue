@@ -1,43 +1,52 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from "vue";
+import { TooltipProvider } from "reka-ui";
 
 import CounterButton from "./components/CounterButton.vue";
-const themeLabel = ref<"深色" | "浅色">("浅色");
+import Button from "./components/ui/Button.vue";
+import { useCounterStore } from "./stores/counter.ts";
 
-let preferredThemeQuery: MediaQueryList | undefined;
-
-function updateThemeLabel(event: MediaQueryList | MediaQueryListEvent): void {
-  themeLabel.value = event.matches ? "深色" : "浅色";
-}
-
-onMounted(() => {
-  preferredThemeQuery = window.matchMedia("(prefers-color-scheme: dark)");
-  updateThemeLabel(preferredThemeQuery);
-  preferredThemeQuery.addEventListener("change", updateThemeLabel);
-});
-
-onUnmounted(() => {
-  preferredThemeQuery?.removeEventListener("change", updateThemeLabel);
-});
+const counter = useCounterStore();
 </script>
 
 <template>
-  <main class="min-h-screen bg-slate-950 text-white">
-    <section
-      class="mx-auto flex min-h-screen max-w-3xl flex-col justify-center px-6 py-16"
+  <main class="mx-auto max-w-3xl px-6 py-16 sm:px-10 sm:py-32">
+    <header
+      class="flex items-center justify-between border-b border-foreground pb-6"
     >
-      <p class="text-sm font-medium tracking-wide text-cyan-300 uppercase">
-        Vue 应用预设
-      </p>
-      <h1 class="mt-4 text-4xl font-semibold">Vue、Vite、Tailwind 和 Pinia</h1>
-      <p class="mt-4 text-lg text-slate-300">
-        这个生成的应用已经接入严格 TypeScript 检查、单元测试和 Playwright
-        端到端测试。
-      </p>
-      <div class="mt-8 flex items-center gap-4">
+      <h1 class="text-3xl font-semibold sm:text-4xl">计数器</h1>
+      <Button
+        variant="ghost"
+        size="sm"
+        class="-mr-3"
+        :disabled="counter.count === 0"
+        @click="counter.reset()"
+      >
+        <svg
+          aria-hidden="true"
+          class="size-4"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.4"
+        >
+          <path d="M2 2v4h4M2.4 6A6 6 0 1 1 2 10" />
+        </svg>
+        归零
+      </Button>
+    </header>
+    <div
+      class="flex flex-wrap items-center justify-between gap-6 border-b border-border py-10"
+    >
+      <output class="flex min-w-0 items-baseline gap-3">
+        <span
+          class="min-w-0 text-7xl leading-none font-medium tracking-tight tabular-nums wrap-anywhere sm:text-8xl"
+          >{{ counter.count }}</span
+        >
+        <span class="text-muted-foreground">次</span>
+      </output>
+      <TooltipProvider>
         <CounterButton />
-        <span class="text-sm text-slate-400">系统主题：{{ themeLabel }}</span>
-      </div>
-    </section>
+      </TooltipProvider>
+    </div>
   </main>
 </template>

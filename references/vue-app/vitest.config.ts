@@ -5,6 +5,7 @@ import viteConfig from "./vite.config.ts";
 
 export default defineConfig(() =>
   mergeConfig(viteConfig, {
+    optimizeDeps: { include: ["reka-ui"] },
     test: {
       attachmentsDir: ".vitest/attachments",
       exclude: ["test/e2e/**", "node_modules/**", "dist/**"],

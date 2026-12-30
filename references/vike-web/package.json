@@ -23,7 +23,7 @@
   "scripts": {
     "browser:prepare": "playwright install chromium",
     "build": "vike build",
-    "dev": "DATABASE_PROFILE=dev NODE_OPTIONS=--conditions=source vike dev",
+    "dev": "DATABASE_PROFILE=dev vike dev",
     "format:check": "oxfmt --list-different .",
     "format:write": "oxfmt --write .",
     "lint": "oxlint --quiet --format=unix --type-aware --ignore-pattern dist --ignore-pattern node_modules --ignore-pattern playwright-report --ignore-pattern test-results .",
@@ -39,6 +39,7 @@
     "@vikejs/hono": "catalog:",
     "@ykdz/reference-vike-db": "workspace:*",
     "hono": "catalog:",
+    "reka-ui": "catalog:",
     "srvx": "catalog:",
     "telefunc": "catalog:",
     "vike": "catalog:",

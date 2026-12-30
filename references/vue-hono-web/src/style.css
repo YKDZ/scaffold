@@ -1,2 +1,50 @@
 @import "tailwindcss";
-@source "./";
+
+:root {
+  color-scheme: light;
+  --background: #faf8f5;
+  --foreground: #191815;
+  --card: #fff;
+  --muted: #eeeae5;
+  --muted-foreground: #68635c;
+  --border: #dcd7cf;
+  --input: #918a80;
+  --destructive: #a43422;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --background: #181715;
+    --foreground: #f6f3eb;
+    --card: #22201d;
+    --muted: #302e2a;
+    --muted-foreground: #bcb6ac;
+    --border: #48443d;
+    --input: #89847a;
+    --destructive: #ffa390;
+  }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--foreground);
+  --color-primary: var(--foreground);
+  --color-primary-foreground: var(--background);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--muted);
+  --color-accent-foreground: var(--foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-destructive: var(--destructive);
+  --color-ring: var(--foreground);
+}
+
+@layer base {
+  body {
+    @apply bg-background text-foreground;
+  }
+}

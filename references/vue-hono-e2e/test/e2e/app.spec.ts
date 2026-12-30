@@ -17,10 +17,27 @@ test("renders the web app and calls the API", async ({
   expect(wrongMethod.status()).toBe(404);
   expect(await wrongMethod.text()).toBe("404 Not Found");
 
+  await page.emulateMedia({ colorScheme: "light" });
   await page.goto(webUrl);
 
-  await expect(
-    page.getByRole("heading", { name: "Vue 和 Hono 工作区" }),
-  ).toBeVisible();
-  await expect(page.getByText("API 状态：正常")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "服务状态" })).toBeVisible();
+  await expect(page.getByText("运行正常")).toBeVisible();
+
+  const trigger = page.getByRole("button", { name: "详情" });
+  const details = page.getByText(/^\d+ 毫秒$/);
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await expect(details).toBeHidden();
+  await trigger.press("Enter");
+  await expect(trigger).toHaveAttribute("aria-expanded", "true");
+  await expect(details).toBeVisible();
+  await trigger.press("Space");
+  await expect(details).toBeHidden();
+  await expect(trigger).toBeFocused();
+
+  const body = page.locator("body");
+  const lightBackground = await body.evaluate(
+    (el) => getComputedStyle(el).backgroundColor,
+  );
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(body).not.toHaveCSS("background-color", lightBackground);
 });

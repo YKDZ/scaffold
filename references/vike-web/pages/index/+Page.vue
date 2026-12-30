@@ -1,10 +1,14 @@
 <script setup lang="ts">
+import { FieldLabel, FieldRoot } from "reka-ui";
 import { onMounted, ref } from "vue";
+
+import Button from "#/components/ui/Button.vue";
+import Input from "#/components/ui/Input.vue";
 
 import { onAddTodo, onLoadTodos } from "./+Page.telefunc";
 
 const title = ref("");
-const todos = ref<Awaited<ReturnType<typeof onLoadTodos>>>([]);
+const todos = ref<Awaited<ReturnType<typeof onLoadTodos>>>();
 const error = ref<string | undefined>();
 
 async function refreshTodos() {
@@ -12,11 +16,8 @@ async function refreshTodos() {
 
   try {
     todos.value = await onLoadTodos();
-  } catch (unknownError) {
-    error.value =
-      unknownError instanceof Error
-        ? `待办加载失败：${unknownError.message}`
-        : "无法加载待办事项";
+  } catch {
+    error.value = "未能读取清单，请稍后刷新。";
   }
 }
 
@@ -26,7 +27,12 @@ async function submitTodo() {
     return;
   }
 
-  await onAddTodo(nextTitle);
+  try {
+    await onAddTodo(nextTitle);
+  } catch {
+    error.value = "未能添加待办，请稍后重试。";
+    return;
+  }
   title.value = "";
   await refreshTodos();
 }
@@ -37,53 +43,59 @@ onMounted(() => {
 </script>
 
 <template>
-  <section class="grid gap-8">
-    <div class="grid gap-4">
-      <p class="text-sm font-semibold tracking-wide text-rose-600 uppercase">
-        Vike + Hono
-      </p>
-      <h1 class="text-4xl font-bold tracking-tight">全栈 Vike 应用</h1>
-      <p class="max-w-2xl text-lg text-slate-700">
-        使用 Hono 路由、Telefunc 动作和 Drizzle 数据访问构建服务端渲染 Vue
-        应用。
-      </p>
-    </div>
-
-    <form class="flex max-w-xl gap-2" @submit.prevent="submitTodo">
-      <input
-        v-model="title"
-        class="min-w-0 flex-1 rounded border border-slate-300 px-3 py-2"
-        name="title"
-        placeholder="添加一条数据库待办"
-      />
-      <button class="rounded bg-slate-950 px-4 py-2 text-white" type="submit">
-        添加
-      </button>
-    </form>
-
-    <button
-      class="w-fit text-sm font-medium text-rose-700"
-      type="button"
-      @click="refreshTodos"
-    >
-      刷新待办事项
-    </button>
-
-    <p
-      v-if="error"
-      class="max-w-xl rounded border border-amber-300 bg-amber-50 p-3 text-sm"
-    >
-      {{ error }}
-    </p>
-
-    <ul v-if="todos.length > 0" class="grid max-w-xl gap-2">
-      <li
-        v-for="todo in todos"
-        :key="todo.id"
-        class="rounded border border-slate-200 bg-white px-3 py-2"
+  <header
+    class="flex items-center justify-between border-b border-foreground pb-6"
+  >
+    <h1 class="text-3xl font-semibold sm:text-4xl">待办清单</h1>
+    <Button variant="ghost" size="sm" class="-mr-3" @click="refreshTodos">
+      <svg
+        aria-hidden="true"
+        class="size-4"
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.4"
       >
-        {{ todo.title }}
-      </li>
-    </ul>
-  </section>
+        <path
+          d="M14 2v4h-4M2 14v-4h4M2.4 6a6 6 0 0 1 11.2 0M13.6 10a6 6 0 0 1-11.2 0"
+        />
+      </svg>
+      刷新
+    </Button>
+  </header>
+  <form class="mt-8 flex items-end gap-3" @submit.prevent="submitTodo">
+    <FieldRoot name="title" class="grid min-w-0 flex-1 gap-2">
+      <FieldLabel class="text-sm text-muted-foreground">待办内容</FieldLabel>
+      <Input v-model="title" />
+    </FieldRoot>
+    <Button type="submit" :disabled="!title.trim()">添加</Button>
+  </form>
+
+  <p v-if="error" role="alert" class="mt-3 text-sm text-destructive">
+    {{ error }}
+  </p>
+
+  <ol
+    v-if="todos?.length"
+    class="mt-8 divide-y divide-border border-y border-border"
+  >
+    <li
+      v-for="(todo, index) in todos"
+      :key="todo.id"
+      class="flex items-baseline gap-5 py-5 wrap-anywhere"
+    >
+      <span
+        class="min-w-6 shrink-0 text-sm text-muted-foreground tabular-nums"
+        aria-hidden="true"
+        >{{ String(index + 1).padStart(2, "0") }}</span
+      >
+      <span class="min-w-0">{{ todo.title }}</span>
+    </li>
+  </ol>
+  <p
+    v-else-if="todos"
+    class="mt-8 border-t border-border pt-5 text-sm text-muted-foreground"
+  >
+    暂无待办
+  </p>
 </template>

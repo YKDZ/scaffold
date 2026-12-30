@@ -54,6 +54,7 @@ catalog:
   oxlint: 1.99.0
   pinia: ^4.1.1
   playwright: 1.66.1
+  reka-ui: ^2.13.1
   smol-toml: ^1.8.0
   srvx: ^1.0.11
   tailwindcss: ^4.3.5

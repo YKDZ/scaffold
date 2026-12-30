@@ -21,9 +21,15 @@ it("loads todos and refreshes the list after adding one", async () => {
       },
     ]);
   const screen = await render(Page);
-  await screen.getByPlaceholder("添加一条数据库待办").fill("Finish todo");
-  await screen.getByRole("button", { name: "添加", exact: true }).click();
+  const input = screen.getByRole("textbox", { name: "待办内容" });
+  const submit = screen.getByRole("button", { name: "添加", exact: true });
+  await input.fill("   ");
+  await expect.element(submit).toBeDisabled();
+  await input.fill("  Finish todo  ");
+  await submit.click();
   await expect.element(screen.getByText("Finish todo")).toBeVisible();
+  await expect.element(input).toHaveValue("");
+  expect(onAddTodo).toHaveBeenCalledTimes(1);
   expect(onAddTodo).toHaveBeenCalledWith("Finish todo");
 });
 
@@ -33,10 +39,22 @@ it("allows retrying after loading fails", async () => {
     .mockResolvedValue([]);
   const screen = await render(Page);
   await expect
-    .element(screen.getByText("待办加载失败：Database unavailable"))
-    .toBeVisible();
-  await screen.getByRole("button", { name: "刷新待办事项" }).click();
+    .element(screen.getByRole("alert"))
+    .toHaveTextContent("未能读取清单，请稍后刷新。");
+  await screen.getByRole("button", { name: "刷新" }).click();
+  await expect.element(screen.getByText("暂无待办")).toBeVisible();
+  await expect.element(screen.getByRole("alert")).not.toBeInTheDocument();
+});
+
+it("keeps the draft when adding a todo fails", async () => {
+  vi.mocked(onLoadTodos).mockResolvedValue([]);
+  vi.mocked(onAddTodo).mockRejectedValueOnce(new Error("Database unavailable"));
+  const screen = await render(Page);
+  const input = screen.getByRole("textbox", { name: "待办内容" });
+  await input.fill("Keep this draft");
+  await screen.getByRole("button", { name: "添加", exact: true }).click();
   await expect
-    .element(screen.getByText("待办加载失败：Database unavailable"))
-    .not.toBeInTheDocument();
+    .element(screen.getByRole("alert"))
+    .toHaveTextContent("未能添加待办，请稍后重试。");
+  await expect.element(input).toHaveValue("Keep this draft");
 });

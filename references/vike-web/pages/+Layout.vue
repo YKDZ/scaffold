@@ -1,9 +1,5 @@
-<script setup lang="ts">
-import PageShell from "#/components/PageShell.vue";
-</script>
-
 <template>
-  <PageShell>
+  <main class="mx-auto max-w-3xl px-6 py-16 sm:px-10 sm:py-32">
     <slot />
-  </PageShell>
+  </main>
 </template>

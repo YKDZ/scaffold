@@ -1,5 +1,11 @@
 # 变更记录
 
+## 0.3.2
+
+- `vue-app`、`vue-hono-app` 和 `vike-app` 预设统一使用 Tailwind CSS v4 和 Reka UI。每个前端包都提供 `Button` 和 `Input`，页面随系统切换深浅色。生成仓的 `AGENTS.md` 明确要求优先复用已有组件。
+- 计数器支持归零，服务状态页可重新检查并展开查看响应时间，待办清单支持按回车键添加待办。三个示例分别演示 Reka UI 的 Tooltip、Collapsible 和 Field。
+- 修复 Vike 开发服务器加载依赖时返回 500 的问题。若在生成仓根目录运行 `pnpm dev` 时遇到 Turbo 递归调用提示，可用 `pnpm dev --filter='./apps/*'` 启动应用。
+
 ## 0.3.1
 
 - `rust-bin` 预设默认保留回溯文件名和行号，减少开发和测试构建的调试信息。Turbo 不再归档整个 `target/debug`，构建产物由 Cargo 管理。

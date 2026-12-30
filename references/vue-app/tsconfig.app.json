@@ -5,7 +5,7 @@
   ],
   "compilerOptions": {
     "composite": true,
-    "customConditions": ["source"],
+    "customConditions": [],
     "exactOptionalPropertyTypes": false,
     "module": "esnext",
     "moduleResolution": "bundler",

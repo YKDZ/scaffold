@@ -3,10 +3,7 @@ import { eq } from "drizzle-orm";
 import type { Database } from "#db/db";
 import { todos } from "#db/schema";
 
-const exampleTodos = [
-  "Review AGENTS.md and workspace scripts",
-  "Try the Telefunc todo flow",
-] as const;
+const exampleTodos = ["去图书馆还书", "给阳台的薄荷浇水"] as const;
 
 export async function seedExampleData(db: Database) {
   for (const title of exampleTodos) {

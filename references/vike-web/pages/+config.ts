@@ -2,8 +2,8 @@ import vikeVue from "vike-vue/config";
 import type { Config } from "vike/types";
 
 const config: Config = {
-  title: "Vike 应用",
-  description: "使用 Vike、Hono、Telefunc、Drizzle 和 Vue 的示例应用。",
+  title: "待办清单",
+  description: "记下要做的事，随时查看。",
   extends: [vikeVue],
 };
 

@@ -8,5 +8,9 @@ export const useCounterStore = defineStore("counter", () => {
     count.value += 1;
   }
 
-  return { count, increment };
+  function reset(): void {
+    count.value = 0;
+  }
+
+  return { count, increment, reset };
 });
