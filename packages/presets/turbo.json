@@ -33,6 +33,7 @@
     },
     "test": {
       "dependsOn": [],
+      "env": ["CARGO_INCREMENTAL", "CARGO_PROFILE_DEV_DEBUG"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "../../pnpm-workspace.yaml",

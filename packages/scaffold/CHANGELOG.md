@@ -1,5 +1,10 @@
 # 变更记录
 
+## 0.3.1
+
+- `rust-bin` 预设默认保留回溯文件名和行号，减少开发和测试构建的调试信息。Turbo 不再归档整个 `target/debug`，构建产物由 Cargo 管理。
+- 临时工作树可运行 `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 pnpm check:full` 关闭增量编译和调试信息。Rust 的构建、检查和测试任务都会接收这两个变量，切换配置后会重新执行检查和测试。
+
 ## 0.3.0
 
 - **破坏性变更（CLI `--schema` v7）**：`@ykdz/scaffold` 与 `ts-cli` 预设同步升级到 `@boringparts/cli-contract` `0.8.0`，原生 `--schema` 查询切换为 `schemaVersion: "7"`，不再提供 v6 响应格式；命令示例由 `shell` 字符串改为可重放的 `argv` 参数数组与可选 `outputMode`；常规业务结果与用法错误保持 `schemaVersion: "3"`。

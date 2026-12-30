@@ -77,10 +77,29 @@ void describe("rust-bin preset", () => {
         cwd: crateDir,
         stdio: ["ignore", "pipe", "pipe"],
       });
-      execFileSync("cargo", ["check", "--locked", "--offline"], {
-        cwd: crateDir,
-        stdio: ["ignore", "pipe", "pipe"],
-      });
+      const checkOutput = execFileSync(
+        "cargo",
+        ["check", "--locked", "--offline", "--message-format=json"],
+        {
+          cwd: crateDir,
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "pipe"],
+          env: { ...process.env, CARGO_PROFILE_DEV_DEBUG: undefined },
+        },
+      );
+      assert.partialDeepStrictEqual(
+        checkOutput
+          .trim()
+          .split("\n")
+          .map((line) => JSON.parse(line)),
+        [
+          {
+            reason: "compiler-artifact",
+            target: { name: "worker" },
+            profile: { debuginfo: "line-tables-only" },
+          },
+        ],
+      );
       execFileSync("cargo", ["check", "--offline"], {
         cwd: crateDir,
         stdio: ["ignore", "pipe", "pipe"],
@@ -159,6 +178,25 @@ void describe("rust-bin preset", () => {
     const projection = bound.buildProjectProjection(planned.blueprint);
     const paths = new Set(projection.entries.map((entry) => entry.path));
     assert.equal(paths.has(".changeset/config.json"), true);
+
+    const rustTurbo = projection.entries.find(
+      (entry) => entry.path === "crates/worker/turbo.json",
+    );
+    assert.ok(rustTurbo);
+    const { tasks } = JSON.parse(
+      new TextDecoder().decode(rustTurbo.content),
+    ) as {
+      tasks: Record<
+        string,
+        { cache?: boolean; env?: string[]; outputs?: string[] }
+      >;
+    };
+    assert.equal(tasks.build?.cache, false);
+    assert.deepEqual(tasks.build?.outputs, []);
+    for (const task of ["build", "lint", "test"]) {
+      assert.ok(tasks[task]?.env?.includes("CARGO_INCREMENTAL"));
+      assert.ok(tasks[task]?.env?.includes("CARGO_PROFILE_DEV_DEBUG"));
+    }
 
     const workspaceYamlEntry = projection.entries.find(
       (entry) => entry.path === "pnpm-workspace.yaml",

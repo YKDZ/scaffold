@@ -5,7 +5,9 @@
     "build": {
       "dependsOn": [],
       "inputs": ["$TURBO_DEFAULT$"],
-      "outputs": ["target/debug/**"],
+      "outputs": [],
+      "cache": false,
+      "env": ["CARGO_INCREMENTAL", "CARGO_PROFILE_DEV_DEBUG"],
       "passThroughEnv": ["CARGO_HOME", "RUSTUP_HOME", "RUSTUP_TOOLCHAIN"],
       "tags": ["quality:light"]
     },
@@ -28,6 +30,7 @@
       "dependsOn": [],
       "inputs": ["$TURBO_DEFAULT$"],
       "outputs": [],
+      "env": ["CARGO_INCREMENTAL", "CARGO_PROFILE_DEV_DEBUG"],
       "passThroughEnv": ["CARGO_HOME", "RUSTUP_HOME", "RUSTUP_TOOLCHAIN"],
       "tags": ["quality:light"]
     },
@@ -35,6 +38,7 @@
       "dependsOn": [],
       "inputs": ["$TURBO_DEFAULT$"],
       "outputs": [],
+      "env": ["CARGO_INCREMENTAL", "CARGO_PROFILE_DEV_DEBUG"],
       "passThroughEnv": ["CARGO_HOME", "RUSTUP_HOME", "RUSTUP_TOOLCHAIN"],
       "tags": ["quality:light"]
     }
